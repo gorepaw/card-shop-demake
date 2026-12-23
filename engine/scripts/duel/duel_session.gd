@@ -32,17 +32,36 @@ var _ai_prompt: Dictionary = {}
 var _last_human: Dictionary = {}
 
 
-## Decks are {"main": [passcode], "extra": [passcode]}. False if the engine
-## is unavailable (no native extension).
+## How often each tier's AI answers like RandomAgent instead of thinking.
+const BLUNDER := {"kid": 1.0, "casual": 0.35, "collector": 0.25, "competitive": 0.1, "rival": 0.0}
+
+
+## The opponent for a customer tier (see DeckBuilder tiers).
+static func agent_for(tier: String) -> RandomAgent:
+	var blunder: float = BLUNDER.get(tier, 0.35)
+	if blunder >= 1.0:
+		return RandomAgent.new()
+	var a := SimpleAgent.new()
+	a.blunder = blunder
+	return a
+
+
+## Decks are {"main": [passcode], "extra": [passcode]}; the opponent defaults
+## to a casual SimpleAgent. False if the engine is unavailable.
 func start(p_ed: EngineData, p_catalog: Object, decks: Array, seed: int, opponent: Object = null) -> bool:
 	ed = p_ed
 	catalog = p_catalog
 	rng.seed = seed
-	ai = opponent if opponent else RandomAgent.new()
+	ai = opponent if opponent else agent_for("casual")
+	ai.announce_pool = ed.announce_pool()
 	if ClassDB.class_exists("OcgDuel"):
 		duel = ed.new_duel(seed, ClassDB.class_call_static("OcgDuel", "get_goat_flags"))
 	if duel == null:
 		return false
+	if ai is SimpleAgent:
+		ai.duel = duel
+		ai.ed = ed
+		ai.me = 1
 	for p in 2:
 		var main: Array = decks[p].get("main", []).map(func(c): return ed.duel_code(int(c)))
 		RandomAgent._shuffle(main, rng)   # the core doesn't shuffle at start

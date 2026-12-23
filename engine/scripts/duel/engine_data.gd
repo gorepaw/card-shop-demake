@@ -52,6 +52,20 @@ func duel_code(passcode: int) -> int:
 	return int(goat.get(str(passcode), passcode))
 
 
+var _announce_pool: Array[Dictionary] = []
+
+
+## Every card as {code, alias, type, race, attribute, setcodes}, for agents
+## that must name a card (RandomAgent.announce_pool). Built once.
+func announce_pool() -> Array[Dictionary]:
+	if _announce_pool.is_empty():
+		for k in cards:
+			var d: Dictionary = cards[k].duplicate()
+			d["code"] = int(k)
+			_announce_pool.append(d)
+	return _announce_pool
+
+
 ## Text for an effect description: a card string (card code * 16 + index) or
 ## a system string; "%ls" becomes `name`. "" when unknown.
 func describe(desc: int, name := "") -> String:
