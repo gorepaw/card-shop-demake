@@ -16,6 +16,8 @@ extends Control
 ## A card is a catalog card dict ({} when unknown to this side).
 ##
 ## Arrows move the cursor over zones and your hand, A inspects, B closes.
+## Graphics from an imported dump (DuelSkin) replace the drawn pieces they
+## cover; anything missing keeps the drawn look.
 
 signal inspect(card: Dictionary)
 signal closed
@@ -93,13 +95,17 @@ func _draw_row(slots: Array, row: String, flipped: bool) -> void:
 	for col in 5:
 		# the opponent's row is mirrored so their zone 1 faces yours
 		var c := 4 - col if flipped else col
-		_draw_zone(_zone_rect(row, col), slots[c], flipped, "")
+		_draw_zone(_zone_rect(row, col), slots[c], flipped, "", "spell" if row.ends_with("spells") else "monster")
 		if _rows[_row] == row and _col == col:
 			_draw_cursor(_zone_rect(row, col))
 
 
-func _draw_zone(r: Rect2, slot, flipped: bool, label: String) -> void:
-	draw_rect(r, C_LINE, false, 1.0)
+func _draw_zone(r: Rect2, slot, flipped: bool, label: String, kind := "") -> void:
+	var frame := DuelSkin.tex("zone_" + kind) if kind != "" else null
+	if frame:
+		draw_texture_rect(frame, r, false)
+	else:
+		draw_rect(r, C_LINE, false, 1.0)
 	if slot == null:
 		if label != "":
 			_text(label, r.position + Vector2(2, 19), C_LINE)
@@ -120,7 +126,11 @@ func _draw_zone(r: Rect2, slot, flipped: bool, label: String) -> void:
 
 
 func _draw_card_face(r: Rect2, card: Dictionary) -> void:
-	draw_rect(r, kind_color(card))
+	var frame := DuelSkin.tex("frame_" + kind_name(card))
+	if frame:
+		draw_texture_rect(frame, r, false)
+	else:
+		draw_rect(r, kind_color(card))
 	var art := CardView.art_for(card)
 	var art_rect := Rect2(r.position + Vector2(2, 3), Vector2(r.size.x - 4, r.size.x - 4))
 	if art:
@@ -131,6 +141,10 @@ func _draw_card_face(r: Rect2, card: Dictionary) -> void:
 
 
 func _draw_back(r: Rect2) -> void:
+	var back := DuelSkin.tex("card_back")
+	if back:
+		draw_texture_rect(back, r, false)
+		return
 	draw_rect(r, C_BACK)
 	draw_rect(r.grow(-3), C_BACK_DOT, false, 1.0)
 	draw_circle(r.get_center(), 4.0, C_BACK_DOT)
@@ -168,6 +182,9 @@ func _draw_hand(hand: Array) -> void:
 
 
 func _draw_cursor(r: Rect2) -> void:
+	var cur := DuelSkin.tex("cursor")
+	if cur:
+		draw_texture(cur, r.position - cur.get_size() / 2.0)
 	draw_rect(r.grow(1), C_CURSOR, false, 1.0)
 	draw_rect(r.grow(2), Color(C_CURSOR, 0.4), false, 1.0)
 
@@ -175,10 +192,13 @@ func _draw_cursor(r: Rect2) -> void:
 func _draw_panel(me: Dictionary, opp: Dictionary) -> void:
 	# LP and phase on the left; selected card details below
 	_text("%s" % str(opp.get("name", "RIVAL")).to_upper(), Vector2(4, 10), UITheme.C_HUD)
-	_text("LP %d" % int(opp["lp"]), Vector2(4, 20), UITheme.C_HUD_GOLD)
+	_lp(int(opp["lp"]), Vector2(4, 20))
 	_text("%s" % str(me.get("name", "YOU")).to_upper(), Vector2(4, 150), UITheme.C_HUD)
-	_text("LP %d" % int(me["lp"]), Vector2(4, 160), UITheme.C_HUD_GOLD)
+	_lp(int(me["lp"]), Vector2(4, 160))
 	var phase: String = state.get("phase", "main1")
+	var icon := DuelSkin.tex("phase_" + PHASE_ABBR.get(phase, "").to_lower())
+	if icon:
+		draw_texture(icon, Vector2(40, 80))
 	_text("T%d %s" % [int(state.get("turn", 1)), PHASE_ABBR.get(phase, "?")], Vector2(4, 88),
 		UITheme.C_HUD_GOLD if int(state.get("active", 0)) == 0 else UITheme.C_BAD)
 	var card := selected_card()
@@ -195,19 +215,31 @@ func _draw_panel(me: Dictionary, opp: Dictionary) -> void:
 		_text(str(card.get("kind", "")).capitalize(), Vector2(4, 130), UITheme.C_HUD_GOLD)
 
 
+func _lp(lp: int, baseline: Vector2) -> void:
+	_text("LP", baseline, UITheme.C_HUD_GOLD)
+	var digits := DuelSkin.tex("digits")
+	if digits == null or not DuelSkin.draw_number(self, lp, baseline + Vector2(14, -digits.get_height() + 1)):
+		_text(str(lp), baseline + Vector2(14, 0), UITheme.C_HUD_GOLD)
+
+
 func _text(t: String, pos: Vector2, color: Color) -> void:
 	draw_string(UITheme.font(), pos, t, HORIZONTAL_ALIGNMENT_LEFT, -1, UITheme.FONT_SIZE, color)
 
 
 static func kind_color(card: Dictionary) -> Color:
+	return KIND_FRAME[kind_name(card)]
+
+
+## Frame family: normal, effect, fusion, ritual, spell or trap.
+static func kind_name(card: Dictionary) -> String:
 	match card.get("kind", ""):
-		"spell": return KIND_FRAME["spell"]
-		"trap": return KIND_FRAME["trap"]
+		"spell": return "spell"
+		"trap": return "trap"
 	var types: Array = card.get("monster_types", [])
 	for t in ["fusion", "ritual", "effect"]:
 		if t in types:
-			return KIND_FRAME[t]
-	return KIND_FRAME["normal"]
+			return t
+	return "normal"
 
 
 # ------------------------------------------------------------------ cursor

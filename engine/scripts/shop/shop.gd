@@ -778,6 +778,7 @@ func _import_file(path: String) -> void:
 	await get_tree().process_frame
 	var res := RomImporter.build(bytes, Packs.USER_PACKS.path_join(info["key"]))
 	Packs.reload()
+	DuelSkin.reset()
 	if res["ok"]:
 		say("Imported %s: %d cards.%s" % [res["key"], res["cards"], "" if info.get("exact", true) else " (unverified dump)"])
 	else:
