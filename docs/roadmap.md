@@ -68,7 +68,6 @@ Done:
   field, card backs and frames, cursor, digits, phase letters and icons into
   the local pack's ui/; the field view switches to the EDS layout when they
   are present (`scripts/duel/duel_skin.gd`), drawn look otherwise.
-
 - Protocol layer (`ocg*.gd`): every message and prompt decoded, every
   response built, board snapshots with hidden information masked; soaked
   over hundreds of random duels with no rejected answers.

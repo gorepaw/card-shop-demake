@@ -45,3 +45,16 @@ regulars, the arc across the release calendar. Six placeholder regulars
 exist in `engine/scripts/shop/regulars.gd` (two kids, two competitive
 players, a collector, a parent) with one-line personalities. Their names,
 looks and lines are stand-ins: replace or confirm them.
+
+## Duel stakes
+Duels with customers currently have small, fixed rewards: a regular gains
+3 loyalty from any duel, and a win adds 1 reputation. No money or cards
+change hands. Options: keep it friendly like this, add ante or prize cards,
+or tie rewards to story beats. Kids play randomly, casual players blunder
+35% of the time, competitive 10%, rivals never (`DuelSession.BLUNDER`).
+
+## Web and Android duels
+The rules engine is a native GDExtension built for Windows only so far. The
+design calls for web (wasm) and Android builds; those need their toolchains
+(Emscripten, the Android NDK) installed. Until then those builds fall back to
+the field preview.
