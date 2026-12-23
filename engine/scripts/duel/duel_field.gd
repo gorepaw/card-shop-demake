@@ -61,6 +61,9 @@ func show_state(s: Dictionary) -> void:
 # ------------------------------------------------------------------ drawing
 
 func _draw() -> void:
+	if DuelSkin.has("field"):
+		_draw_eds()
+		return
 	draw_rect(Rect2(Vector2.ZERO, size), C_FELT)
 	if state.is_empty():
 		return
@@ -240,6 +243,188 @@ static func kind_name(card: Dictionary) -> String:
 		if t in types:
 			return t
 	return "normal"
+
+
+# ------------------------------------------------------- imported field
+# Layout for the 240x176 field graphic from an imported dump: field on the
+# right, details on the left, your hand under the field. Zones are 32x32
+# cells holding a card sprite; positions are offsets into the field image.
+
+const EDS_FIELD := Vector2(144, 0)
+const EDS_COLS := [40, 72, 104, 136, 168]
+const EDS_ROW_Y := {"opp_spells": 8, "opp_monsters": 40, "monsters": 104, "spells": 136}
+const EDS_CELL := Vector2(32, 32)
+# side slots: [x, y] in the field image
+const EDS_SLOTS := {
+	"deck": [208, 144], "grave": [208, 112], "field": [208, 80], "extra": [0, 144], "banished": [0, 112],
+	"opp_deck": [0, 0], "opp_grave": [0, 32], "opp_field": [0, 64], "opp_extra": [208, 0], "opp_banished": [208, 32]}
+const EDS_HAND_Y := 172.0
+const EDS_ART := Rect2(8, 7, 15, 16)          # art window inside an upright frame
+const EDS_ART_DEF := Rect2(9, 8, 16, 15)      # and a sideways one
+
+
+func _eds_zone(row: String, col: int) -> Vector2:
+	return EDS_FIELD + Vector2(EDS_COLS[col], EDS_ROW_Y[row])
+
+
+func _eds_slot(name: String) -> Vector2:
+	return EDS_FIELD + Vector2(EDS_SLOTS[name][0], EDS_SLOTS[name][1])
+
+
+func _eds_hand_pos(i: int, n: int) -> Vector2:
+	var step := minf(26.0, 220.0 / maxf(n, 1))
+	var x0 := EDS_FIELD.x + 120.0 - (step * (n - 1) + EDS_CELL.x) / 2.0
+	return Vector2(x0 + i * step, EDS_HAND_Y)
+
+
+func _draw_eds() -> void:
+	draw_rect(Rect2(Vector2.ZERO, size), Color("101820"))
+	draw_texture(DuelSkin.tex("field"), EDS_FIELD)
+	if state.is_empty():
+		return
+	var me: Dictionary = state["players"][0]
+	var opp: Dictionary = state["players"][1]
+	for side in [["", me, false], ["opp_", opp, true]]:
+		var pre: String = side[0]
+		var pl: Dictionary = side[1]
+		for col in 5:
+			var c := 4 - col if side[2] else col
+			var m = pl["monsters"][c]
+			var sp = pl["spells"][c]
+			if m != null:
+				_eds_card(_eds_zone(pre + "monsters", col), m.get("card", {}), m.get("face_up", true), m.get("defense", false))
+			if sp != null:
+				_eds_card(_eds_zone(pre + "spells", col), sp.get("card", {}), sp.get("face_up", true), false)
+		if pl.get("field") != null:
+			_eds_card(_eds_slot(pre + "field"), pl["field"].get("card", {}), pl["field"].get("face_up", true), false)
+		_eds_pile(_eds_slot(pre + "deck"), int(pl["deck"]), "deck_pile")
+		_eds_pile(_eds_slot(pre + "extra"), int(pl["extra"]), "card_back")
+		if not pl["grave"].is_empty():
+			_eds_card(_eds_slot(pre + "grave"), pl["grave"][-1], true, false)
+		if not pl.get("banished", []).is_empty():
+			_eds_card(_eds_slot(pre + "banished"), pl["banished"][-1], true, false)
+	# LP inside the boxes the field draws (opponent right, you left)
+	_eds_lp(int(me["lp"]), EDS_FIELD + Vector2(32, 72))
+	_eds_lp(int(opp["lp"]), EDS_FIELD + Vector2(136, 72))
+	var hand: Array = me["hand"]
+	for i in hand.size():
+		var pos := _eds_hand_pos(i, hand.size())
+		if _rows[_row] == "hand" and _col == i:
+			pos.y -= 4
+		_eds_card(pos, hand[i], true, false)
+	_eds_cursor()
+	_eds_panel(me, opp)
+
+
+func _eds_card(pos: Vector2, card: Dictionary, face_up: bool, defense: bool) -> void:
+	var sfx := "_def" if defense else ""
+	if not face_up:
+		var back := DuelSkin.tex("card_back" + sfx)
+		if back: draw_texture(back, pos)
+		return
+	var frame := DuelSkin.tex("frame_" + kind_name(card) + sfx)
+	if frame:
+		draw_texture(frame, pos)
+	var art := CardView.art_for(card)
+	if art == null:
+		return
+	if defense:
+		# sideways card: the art turns with it
+		var w := EDS_ART_DEF
+		draw_set_transform(pos + w.get_center(), -PI / 2.0, Vector2.ONE)
+		draw_texture_rect(art, Rect2(-w.size.y / 2.0, -w.size.x / 2.0, w.size.y, w.size.x), false)
+		draw_set_transform(Vector2.ZERO)
+	else:
+		draw_texture_rect(art, Rect2(pos + EDS_ART.position, EDS_ART.size), false)
+
+
+func _eds_pile(pos: Vector2, count: int, tex_name: String) -> void:
+	if count <= 0:
+		return
+	var t := DuelSkin.tex(tex_name)
+	if t: draw_texture(t, pos)
+	var digits := str(count).length() * 4
+	draw_rect(Rect2(pos + Vector2(15 - digits / 2.0 - 1, 22), Vector2(digits + 2, 9)), Color(0, 0, 0, 0.6))
+	if not DuelSkin.draw_number(self, count, pos + Vector2(15 - digits / 2.0, 23), Color.WHITE, "digits_small"):
+		_text(str(count), pos + Vector2(10, 30), C_CURSOR)
+
+
+func _eds_lp(lp: int, box: Vector2) -> void:
+	var label := DuelSkin.tex("lp_label")
+	if label: draw_texture(label, box + Vector2(6, 12))
+	var s := str(clampi(lp, 0, 99999))
+	if not DuelSkin.draw_number(self, int(s), box + Vector2(26 + (5 - s.length()) * 8, 12)):
+		_text(s, box + Vector2(26, 19), Color.BLACK)
+
+
+func _eds_cursor() -> void:
+	var row: String = _rows[_row]
+	var pos: Vector2
+	if row == "hand":
+		var n: int = state["players"][0]["hand"].size()
+		if n == 0:
+			return
+		pos = _eds_hand_pos(_col, n) + Vector2(0, -4)
+	else:
+		pos = _eds_zone(row, _col)
+	var glove := DuelSkin.tex("cursor")
+	if glove:
+		# the fingertip sits at the glove sprite's left edge
+		draw_texture(glove, pos + Vector2(10, 6))
+	else:
+		_draw_cursor(Rect2(pos, EDS_CELL))
+
+
+func _eds_panel(me: Dictionary, opp: Dictionary) -> void:
+	_text(str(opp.get("name", "RIVAL")).to_upper(), Vector2(6, 10), UITheme.C_HUD)
+	var n_opp: int = opp["hand"].size()
+	_text("HAND %d" % n_opp, Vector2(96, 10), UITheme.C_HUD)
+	# phase strip: highlighted letter for the current phase
+	var phase: String = state.get("phase", "main1")
+	var x := 6.0
+	for ph in PHASES:
+		var key: String = PHASE_ABBR[ph].to_lower()
+		var t := DuelSkin.tex("phase_" + key + ("" if ph == phase else "_off"))
+		if t:
+			draw_texture(t, Vector2(x, 196))
+		x += 10
+	_text("T%d" % int(state.get("turn", 1)), Vector2(70, 203),
+		UITheme.C_HUD_GOLD if int(state.get("active", 0)) == 0 else UITheme.C_BAD)
+	_text(str(me.get("name", "YOU")).to_upper(), Vector2(96, 203), UITheme.C_HUD)
+	var card := selected_card()
+	if card.is_empty():
+		return
+	var art := CardView.art_for(card)
+	var frame := Rect2(30, 18, 76, 84)
+	draw_rect(frame, kind_color(card))
+	if art:
+		draw_texture_rect(art, Rect2(frame.position + Vector2(2, 2), Vector2(72, 80)), false)
+	var name := str(card.get("name", "?"))
+	_text(name.substr(0, 22), Vector2(6, 116), UITheme.C_HUD)
+	if name.length() > 22:
+		_text(name.substr(22, 22), Vector2(6, 126), UITheme.C_HUD)
+	var icon := _eds_icon(card)
+	if icon:
+		draw_texture(icon, Vector2(6, 132))
+	if card.get("kind") == "monster":
+		_text("LV %d" % int(card.get("level", 0)), Vector2(26, 144), UITheme.C_HUD_GOLD)
+		_text("ATK %d" % int(card.get("atk", 0)), Vector2(6, 160), UITheme.C_HUD_GOLD)
+		_text("DEF %d" % int(card.get("def", 0)), Vector2(70, 160), UITheme.C_HUD_GOLD)
+	else:
+		_text(str(card.get("kind", "")).capitalize(), Vector2(26, 144), UITheme.C_HUD_GOLD)
+
+
+## Attribute icon for a monster, spell/trap type icon otherwise.
+func _eds_icon(card: Dictionary) -> Texture2D:
+	match card.get("kind", ""):
+		"monster":
+			return DuelSkin.tex("icon_attr_" + str(card.get("attribute", "")).to_lower())
+		"spell", "trap":
+			var sub := str(card.get(str(card["kind"]) + "_type", "normal"))
+			if sub == "quick":
+				sub = "quickplay"
+			return DuelSkin.tex("icon_" + sub) if DuelSkin.has("icon_" + sub) else DuelSkin.tex("icon_" + str(card["kind"]))
+	return null
 
 
 # ------------------------------------------------------------------ cursor

@@ -75,11 +75,11 @@ static func load_dir(dir: String) -> int:
 
 ## Draw a number with the "digits" strip (glyphs 0-9 left to right). Returns
 ## false when there is no strip, so the caller can fall back to the font.
-static func draw_number(canvas: CanvasItem, n: int, pos: Vector2, modulate := Color.WHITE) -> bool:
-	var t := tex("digits")
+static func draw_number(canvas: CanvasItem, n: int, pos: Vector2, modulate := Color.WHITE, strip := "digits") -> bool:
+	var t := tex(strip)
 	if t == null:
 		return false
-	var gw := int(meta("digits").get("glyph_w", t.get_width() / 10))
+	var gw := int(meta(strip).get("glyph_w", t.get_width() / 10))
 	var h := t.get_height()
 	var x := pos.x
 	for ch in str(n):
