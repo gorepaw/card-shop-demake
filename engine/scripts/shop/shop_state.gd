@@ -24,6 +24,7 @@ var upgrades: Array[String] = []           # bought renovations (Growth.UPGRADES
 var event_tonight := {}                    # {"kind": "locals"|"sealed", "fee", "product"} or {}
 var event_fee := 500                       # last locals entry fee, remembered
 var regulars := {}                         # regular id -> {"loyalty", "visits", "wish"}
+var preorders := {}                        # product uid -> boxes paid for, delivered on release
 var today := {}
 var history: Array = []
 
@@ -131,6 +132,37 @@ func on_credit() -> bool:
 	return true
 
 
+## Boxes of an upcoming product the distributor will allocate to this shop.
+func preorder_allocation() -> int:
+	return 1 + int(reputation / 25.0)
+
+
+func preorder(product_uid: String, product: Dictionary) -> bool:
+	var cost := Distributor.box_cost(product)
+	if cost > cash or int(preorders.get(product_uid, 0)) >= preorder_allocation():
+		return false
+	cash -= cost
+	today["spent"] += cost
+	preorders[product_uid] = int(preorders.get(product_uid, 0)) + 1
+	return true
+
+
+## Moves released pre-orders into the backroom (always 1st Edition).
+## Returns {product uid: boxes} delivered.
+func deliver_preorders(catalog: Node) -> Dictionary:
+	var out := {}
+	for uid in preorders.keys():
+		var b: Dictionary = catalog.boosters.get(uid, {})
+		if b.is_empty() or str(b.get("release_date", "")) > date():
+			continue
+		var boxes := int(preorders[uid])
+		var edition := "unl" if str(b.get("product_type", "")) in ["tin", "promo"] else "1st"
+		Inventory.add(inventory.sealed, Inventory.sealed_key(uid, edition), boxes * Distributor.box_size(b))
+		out[uid] = boxes
+		preorders.erase(uid)
+	return out
+
+
 func is_bankrupt() -> bool:
 	return difficulty == "hard" and cash < 0
 
@@ -166,7 +198,7 @@ func to_dict() -> Dictionary:
 		"inventory": inventory.to_dict(), "shelves": shelves, "history": history,
 		"market": market.to_dict(), "singles_markup": singles_markup,
 		"staff": staff, "upgrades": upgrades, "event_tonight": event_tonight, "event_fee": event_fee,
-		"regulars": regulars,
+		"regulars": regulars, "preorders": preorders,
 	}
 
 
@@ -189,6 +221,9 @@ static func from_dict(d: Dictionary) -> ShopState:
 	s.upgrades.assign(d.get("upgrades", []).map(func(x): return str(x)))
 	s.event_tonight = d.get("event_tonight", {})
 	s.event_fee = int(d.get("event_fee", 500))
+	var pre: Dictionary = d.get("preorders", {})
+	for uid in pre:
+		s.preorders[uid] = int(pre[uid])
 	var regs: Dictionary = d.get("regulars", {})
 	for id in regs:
 		s.regulars[id] = {"loyalty": float(regs[id].get("loyalty", 30.0)), "visits": int(regs[id].get("visits", 0)),

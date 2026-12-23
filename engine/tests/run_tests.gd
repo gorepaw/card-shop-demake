@@ -43,7 +43,11 @@ func _initialize() -> void:
 			continue
 		_current = f.get_basename()
 		var before := fails
-		load("res://tests/" + f).new().run(self)
+		var script: GDScript = load("res://tests/" + f)
+		if script == null or not script.can_instantiate():
+			check("script loads", false)
+			continue
+		script.new().run(self)
 		if fails == before:
 			print("ok   %s" % _current)
 	print("%d passed, %d failed, %d skipped" % [passes, fails, skipped])

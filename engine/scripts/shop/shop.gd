@@ -19,7 +19,7 @@ const CASE_FRONT := Vector2(240, 158)
 const TERMINAL_ITEMS := [
 	["Order stock", "order"], ["Open a pack", "open"], ["Backroom", "backroom"],
 	["Staff & renovation", "growth"], ["Events", "events"], ["Price guide", "guide"],
-	["Coming soon", "soon"], ["Save game", "save"], ["Log off", "off"],
+	["Pre-orders", "soon"], ["Save game", "save"], ["Log off", "off"],
 ]
 const RARITY_ABBR := {
 	"common": "C", "short_print": "SP", "super_short_print": "SSP", "rare": "R", "super": "SR",
@@ -58,6 +58,7 @@ var _stock_timer := 0.0
 var _growth_ids: Array = []         # staff role or upgrade id per growth menu row
 var _dev_speed := 1.0               # --speed=<x>
 var _guide_uid := ""                # set shown in the price guide
+var _title_ids: Array = []          # action id per title menu row
 var _guide_rows: Array = []         # [price, printing] behind the price guide list
 var _auto_days := 0                 # --auto-days=<n>
 
@@ -84,6 +85,7 @@ func _ready() -> void:
 	player.add_child(cam)
 
 	_build_ui()
+	get_window().files_dropped.connect(_on_files_dropped)
 	if Game.state == null:
 		_show_title()
 	else:
@@ -93,6 +95,10 @@ func _ready() -> void:
 
 func _dev_flags() -> void:
 	_dev_speed = maxf(Game.user_value("--speed=", "1").to_float(), 0.1)
+	var import_path := Game.user_value("--import=")
+	if import_path != "":
+		await _import_file(import_path)
+		print("cards after import: %d" % Packs.cards.size())
 	_auto_days = Game.user_value("--auto-days=", "0").to_int()
 	if Game.state == null:
 		return
@@ -292,6 +298,7 @@ func _start_day() -> void:
 		regular_spawns.append([Game.rng.randf_range(OPEN_MIN, LAST_SPAWN_MIN), id])
 	regular_spawns.sort_custom(func(a, b): return a[0] < b[0])
 	player.position = ShopLayout.PLAYER_START
+	var delivered := Game.state.deliver_preorders(Packs)
 	_sync_world()
 	_clerk_timer = 0.0
 	_stock_timer = 0.0
@@ -303,6 +310,8 @@ func _start_day() -> void:
 	for uid in Distributor.available(Packs, today):
 		if str(Packs.boosters[uid].get("release_date", "")) > week_ago:
 			say("New release: %s! Order it at the terminal." % Packs.boosters[uid]["name"])
+	for uid in delivered:
+		say("Pre-order arrived: %d box%s of %s in the backroom!" % [delivered[uid], "" if delivered[uid] == 1 else "es", Packs.boosters[uid]["name"]])
 
 
 func _process(delta: float) -> void:
@@ -716,10 +725,61 @@ func _close_menu() -> void:
 func _show_title() -> void:
 	phase = Phase.TITLE
 	_set_paused(true)
-	var items := PackedStringArray(["New shop"])
+	_title_ids = ["new", "import"]
+	var items := PackedStringArray(["New shop", "Import game data (%d cards)" % _card_data_count()])
 	if FileAccess.file_exists(Game.save_path):
+		_title_ids.insert(0, "continue")
 		items.insert(0, "Continue")
 	_open_menu("title", "CARD SHOP DEMAKE", items)
+
+
+## Cards with data from the player's own dumps (the original default pack
+## alone has a handful).
+func _card_data_count() -> int:
+	return Packs.cards.size()
+
+
+func _open_import_dialog() -> void:
+	var dlg := FileDialog.new()
+	dlg.use_native_dialog = true
+	dlg.access = FileDialog.ACCESS_FILESYSTEM
+	dlg.file_mode = FileDialog.FILE_MODE_OPEN_FILE
+	dlg.filters = PackedStringArray(["*.gba ; GBA dumps"])
+	dlg.title = "Pick a game dump you own"
+	dlg.file_selected.connect(func(path): _import_file(path); dlg.queue_free())
+	dlg.canceled.connect(func(): dlg.queue_free())
+	add_child(dlg)
+	dlg.popup_centered()
+
+
+## Reads a dump the player picked, builds a pack in user://packs/ and reloads
+## the catalog. The file is read locally and never leaves the machine.
+func _import_file(path: String) -> void:
+	var bytes := FileAccess.get_file_as_bytes(path)
+	if bytes.is_empty():
+		say("Couldn't read that file.")
+		return
+	var info := RomImporter.identify(bytes)
+	if info.is_empty():
+		say("Not a supported dump. See the README for the list.")
+		return
+	menu.hide()
+	say("Importing %s... (a few seconds)" % info["key"])
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var res := RomImporter.build(bytes, Packs.USER_PACKS.path_join(info["key"]))
+	Packs.reload()
+	if res["ok"]:
+		say("Imported %s: %d cards.%s" % [res["key"], res["cards"], "" if info.get("exact", true) else " (unverified dump)"])
+	else:
+		say("Import failed: %s" % res["error"])
+	if phase == Phase.TITLE:
+		_show_title()
+
+
+func _on_files_dropped(files: PackedStringArray) -> void:
+	if phase == Phase.TITLE and not files.is_empty():
+		_import_file(files[0])
 
 
 func _menu_shelf(i: int, keep := false) -> void:
@@ -744,6 +804,22 @@ func _menu_pick() -> void:
 func _menu_terminal(keep := false) -> void:
 	_open_menu("terminal", "TERMINAL  %s" % GameDate.money(Game.state.cash),
 		PackedStringArray(TERMINAL_ITEMS.map(func(t): return t[0])), keep)
+
+
+func _menu_preorders(keep := false) -> void:
+	var st: ShopState = Game.state
+	_list_keys = Distributor.upcoming(Packs, st.date(), 3)
+	var items := PackedStringArray()
+	for uid in _list_keys:
+		var b: Dictionary = Packs.boosters[uid]
+		items.append("%s %s  %s  %s/box  [%d/%d]" % [str(b.get("set_code", "")), str(b.get("product_type", "")).substr(0, 7),
+			GameDate.short(b["release_date"]), GameDate.money(Distributor.box_cost(b)),
+			int(st.preorders.get(uid, 0)), st.preorder_allocation()])
+	if items.is_empty():
+		say("No more releases announced.")
+		_menu_terminal(true)
+		return
+	_open_menu("preorder", "PRE-ORDERS (1st Ed., arrive on release)", items, keep)
 
 
 func _menu_guide_sets(keep := false) -> void:
@@ -1116,14 +1192,17 @@ func _say_deck_check() -> void:
 func _on_chosen(i: int) -> void:
 	match _mode:
 		"title":
-			if FileAccess.file_exists(Game.save_path) and i == 0:
-				menu.hide()
-				if Game.load_game():
-					_start_day()
-				else:
-					_show_title()
-			else:
-				_open_menu("pacing", "HOW SHOULD TIME PASS?", PackedStringArray(PACING_ITEMS))
+			match _title_ids[i]:
+				"continue":
+					menu.hide()
+					if Game.load_game():
+						_start_day()
+					else:
+						_show_title()
+				"new":
+					_open_menu("pacing", "HOW SHOULD TIME PASS?", PackedStringArray(PACING_ITEMS))
+				"import":
+					_open_import_dialog()
 		"pacing":
 			_ctx = i
 			_open_menu("difficulty", "DIFFICULTY",
@@ -1157,13 +1236,7 @@ func _on_chosen(i: int) -> void:
 				"growth": _menu_growth()
 				"events": _menu_events()
 				"guide": _menu_guide_sets()
-				"soon":
-					var soon := Distributor.upcoming(Packs, Game.state.date(), 1)
-					if soon.is_empty():
-						say("No more releases announced.")
-					else:
-						var b: Dictionary = Packs.boosters[soon[0]]
-						say("Next release: %s (%s)" % [b["name"], GameDate.short(b["release_date"])])
+				"soon": _menu_preorders()
 				"save": say("Saved." if Game.save_game() else "Save failed!")
 				"off": _close_menu()
 		"order":
@@ -1219,6 +1292,16 @@ func _on_chosen(i: int) -> void:
 			_choose_event(i)
 		"guide_sets":
 			_menu_guide(_list_keys[i])
+		"preorder":
+			var uid: String = _list_keys[i]
+			var b: Dictionary = Packs.boosters[uid]
+			if Game.state.preorder(uid, b):
+				say("Pre-ordered a box of %s." % b["name"])
+			elif int(Game.state.preorders.get(uid, 0)) >= Game.state.preorder_allocation():
+				say("That's your full allocation. More reputation, more boxes.")
+			else:
+				say("Not enough cash.")
+			_menu_preorders(true)
 		"guide":
 			var p: Dictionary = _guide_rows[i][1]
 			var uid := _guide_uid
@@ -1235,7 +1318,7 @@ func _on_cancelled() -> void:
 	match _mode:
 		"shelf", "terminal": _close_menu()
 		"pick": _menu_shelf(_ctx, true)
-		"order", "open", "growth", "events", "guide_sets": _menu_terminal(true)
+		"order", "open", "growth", "events", "guide_sets", "preorder": _menu_terminal(true)
 		"guide": _menu_guide_sets(true)
 		"case", "buylist", "table": _close_menu()
 		"deck", "deckadd": _menu_table(true)

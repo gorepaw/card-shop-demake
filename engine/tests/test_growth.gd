@@ -52,3 +52,20 @@ func run(t) -> void:
 	broke.close_day()
 	t.check("hard: rent always due", broke.cash == -3000)
 	t.check("era boom", is_equal_approx(Economy.era_multiplier("2002-03-01"), 1.0) and is_equal_approx(Economy.era_multiplier("2005-01-01"), 1.5))
+
+	# pre-orders (the real set snapshot is committed, so this needs no ROM data)
+	var p: Node = t.catalog
+	var pre := ShopState.new()
+	pre.day = 0          # 2002-03-01, a week before the first set
+	var first: String = Distributor.upcoming(p, pre.date(), 1)[0]
+	var prod: Dictionary = p.boosters[first]
+	t.check("allocation from reputation", pre.preorder_allocation() == 3)
+	t.check("pre-order", pre.preorder(first, prod) and pre.preorders[first] == 1)
+	pre.preorder(first, prod)
+	pre.preorder(first, prod)
+	t.check("allocation cap", not pre.preorder(first, prod) and pre.preorders[first] == 3)
+	t.check("not delivered early", pre.deliver_preorders(p).is_empty())
+	pre.day = 3          # 2002-03-13
+	var got := pre.deliver_preorders(p)
+	t.check("delivered on release as 1st", got.get(first, 0) == 3 and Inventory.count(pre.inventory.sealed, first + "|1st") == 3 * Distributor.box_size(prod))
+	t.check("pre-orders saved", ShopState.from_dict(JSON.parse_string(JSON.stringify(pre.to_dict()))).preorders.is_empty())

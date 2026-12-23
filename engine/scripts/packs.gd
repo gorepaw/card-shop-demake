@@ -38,11 +38,30 @@ func packs_dir() -> String:
 	return OS.get_executable_path().get_base_dir().path_join("packs")
 
 
+## Where the in-game importer writes packs built from the player's dumps.
+const USER_PACKS := "user://packs"
+
+
 static func normalize_name(n: String) -> String:
 	var out := ""
 	for ch in n.to_lower():
 		if (ch >= "a" and ch <= "z") or (ch >= "0" and ch <= "9"):
 			out += ch
+	return out
+
+
+## Folders that may hold a pack: <packs>/<id>, <packs>/local/<id> (Python
+## importer), res://packs/<id> (bundled into exports) and user://packs/<id>
+## (in-game importer). Missing roots are skipped: web and Android builds have
+## no folder next to the executable.
+func _candidates() -> PackedStringArray:
+	var out: PackedStringArray = []
+	for root in [packs_dir(), packs_dir().path_join("local"), "res://packs", USER_PACKS]:
+		var dir := DirAccess.open(root)
+		if dir == null:
+			continue
+		for sub in dir.get_directories():
+			out.append(root.path_join(sub))
 	return out
 
 
@@ -55,25 +74,16 @@ func reload() -> void:
 	banlists.clear()
 	_by_name.clear()
 
-	var root := packs_dir()
-	var dir := DirAccess.open(root)
-	if dir == null:
-		push_error("Packs: cannot open %s" % root)
-		return
-
-	# packs/<id>/ and importer output in packs/local/<id>/
-	var candidates: PackedStringArray = []
-	for sub in dir.get_directories():
-		candidates.append(root.path_join(sub))
-	var local := DirAccess.open(root.path_join("local"))
-	if local:
-		for sub in local.get_directories():
-			candidates.append(root.path_join("local").path_join(sub))
+	var candidates := _candidates()
+	if candidates.is_empty():
+		push_warning("Packs: no pack folders found")
 
 	var found: Array[Dictionary] = []
 	for path in candidates:
 		var meta = _read_json(path.path_join("pack.json"))
 		if meta is Dictionary and int(meta.get("format", 0)) == SUPPORTED_FORMAT:
+			if found.any(func(m): return m.get("id") == meta.get("id")):
+				continue   # same pack in two places: the first one found wins
 			meta["_path"] = path
 			found.append(meta)
 		elif meta != null:
