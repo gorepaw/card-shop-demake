@@ -25,3 +25,5 @@ engine's per-card scripts, so a card is duelable when its passcode has a script.
    (tiles + palette) offsets. Write the notes in `layouts/<key>.md`: offsets
    and structure descriptions only, no dumped bytes.
 3. Implement `layouts/<key>.py` to emit `cards.json`, `boosters.json`, and `art/`.
+   Optionally return `result["ui"]` ({name: (w, h, rows)}) for duel-screen
+   graphics; they are written to `ui/<name>.png` with a `ui/ui.json` manifest.

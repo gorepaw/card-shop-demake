@@ -131,6 +131,16 @@ def write_pack(entry: dict, result: dict, out: Path) -> None:
         dump("banlists.json", {"banlists": result["banlists"]})
     for cid, (w, h, rows) in result.get("art", {}).items():
         gba.write_png(out / "art" / f"{cid}.png", w, h, rows)
+    if result.get("ui"):
+        (out / "ui").mkdir()
+        glyph_w = result.get("ui_glyph_w", {})
+        manifest = {}
+        for name, (w, h, rows) in result["ui"].items():
+            gba.write_png(out / "ui" / f"{name}.png", w, h, rows)
+            manifest[name] = {"w": w, "h": h}
+            if name in glyph_w:
+                manifest[name]["glyph_w"] = glyph_w[name]
+        dump("ui/ui.json", manifest)
 
 
 def cmd_build(args) -> int:
@@ -156,7 +166,8 @@ def cmd_build(args) -> int:
         out = LOCAL_PACKS / entry["key"]
         write_pack(entry, result, out)
         print(f"  {len(result['cards'])} cards, {len(result.get('art', {}))} art, "
-              f"{len(result.get('boosters', []))} boosters -> {out}  ({time.time() - t0:.0f}s)")
+              f"{len(result.get('boosters', []))} boosters, {len(result.get('ui', {}))} ui -> {out}"
+              f"  ({time.time() - t0:.0f}s)")
         built += 1
     if built:
         print("Local packs are for your own use only: never commit or share them.")

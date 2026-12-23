@@ -73,6 +73,103 @@ is u16 card numbers (not internal ids). Together the lists cover 816 records.
 Rarity by tier index is inferred from list sizes and contents: 7 common,
 6 rare, 5 super, 4 ultra, 0-3 secret.
 
+## Duel UI
+
+No compression: a scan finds no usable LZ77 streams outside the card tables.
+Everything below is raw 4bpp tiles plus 16-color BGR555 palettes (color 0 =
+transparent; the stored color 0 is a green marker). The duel screen setup is
+the function at 0x609C4; it calls 0x6041C (BG control + terrain), 0x6075C (BG
+tiles and palettes), 0x60578 (OBJ tiles and palettes) and draws the field
+sheet. The loaders copy with memcpy helpers at 0x752B0 (dst, src, len) and
+0x75294 (16-bit), so (VRAM dst, ROM src, len) triples can be read straight off
+their literal pools.
+
+### Duel video layout
+
+| BG | BGCNT | content |
+|---|---|---|
+| BG0 | prio 3, char 0x06004000, screen 0 | terrain, 4x4 tiles repeated over 32x32 |
+| BG1 | prio 2, char 0x06004000, screen 1, 256x512 | field overlay sheet (palette bank 6, tiles from 0x10) |
+| BG2 | prio 1, char 0x06004000, screen 3, 256x512 | LP digits, phase letters |
+| BG3 | prio 0, char 0x06004000, screen 5 | (not mapped) |
+
+Map buffers in IWRAM are 0x0300045C + 0x800 * screen block.
+
+### Tile sheet format
+
+Used for the field, terrains and the icon sets. All counts are u16 stored four
+times (only the first is read):
+
+    u16 colors x4, u16 palette[colors]
+    u16 tiles  x4, tiles[tiles] (32 bytes each)
+    u16 cells  x4, {u16 pos, u16 tile}[cells]
+
+`pos` = x | y << 8 (in tiles). `tile` = sheet tile index; the loader adds a
+VRAM base and ORs in a palette bank (bits 10/11 would be flips; none are set in
+the assets used here). Loaders: 0x731D0 (palette bank, tile base, sheet, into
+BG1's buffer) and 0x7326C (same, generic). Sheets are padded to 2-byte
+alignment, so the next sheet can start 2 bytes after the previous ends.
+
+### Assets
+
+| offset | format | content | exported as |
+|---|---|---|---|
+| 0x67793C | 16 colors | OBJ palette 0 / BG palette 1 | |
+| 0x67795C | 16 colors | OBJ palette 1 / BG palette 2 (frames) | |
+| 0x67797C | 4 x 32x32 OBJ cells (16 tiles each, 1D) | glove cursor: point, grab, open, magnifier | cursor, cursor_grab, cursor_open, cursor_view |
+| 0x67817C | same | card back: upright, two flip steps, sideways | card_back (cell 0), card_back_def (cell 3) |
+| 0x67897C | same | card frame, normal (yellow) | frame_normal, frame_normal_def |
+| 0x67917C | same | effect (orange) | frame_effect(_def) |
+| 0x67997C | same | fusion (purple) | frame_fusion(_def) |
+| 0x67A17C | same | ritual (blue) | frame_ritual(_def) |
+| 0x67A97C | same | trap (pink) | frame_trap(_def) |
+| 0x67B17C | same | spell (green) | frame_spell(_def) |
+| 0x67B97C | 4x4 BG tiles, row-major, palette 0x67793C | deck pile (stacked backs) | deck_pile |
+| 0x67BB7C | sheet, 73 tiles, 462 cells, ends 0x67CC0C | field overlay | field_overlay, field, zone_*, lp_box_* |
+| 0x086550 | u32[15] | terrain sheet per field type (10 unique, 4x4 tiles each, 0x278 bytes) | terrain_0..terrain_14 |
+| 0x67E4BC | 16 colors | digit palette (BG bank 3) | |
+| 0x67E6BC | 6 sets x 10 tiles | digits 0-9, 8x8. Set 0: black on transparent (LP). Sets 1-5: black, green, blue, red, grey on white | digits, digits_1..digits_5 |
+| 0x67EE3C | 16 colors | HUD palette (BG bank 4) | |
+| 0x67EE5C | 2 tiles | "LP" label | lp_label |
+| 0x67EE9C | 12 tiles | phase letters D S M1 B M2 E, highlighted then normal | phase_*, phase_*_off |
+| 0x68147C / 0x68149C | palette / 9 tiles | BG bank 8 misc (not exported) | |
+| 0x684EFC | 16 tiles | window corners (not exported) | |
+| 0x63840C / 0x63842C | palette / 16 tiles | small font: 0-9 (glyph in columns 1-3, drawn 4 px apart), ATK (2 tiles), DEF (2 tiles), ?, x | digits_small (4 px glyphs), label_atk, label_def |
+| 0x198950 | u32 ptr | icon palettes: [attr] for attributes 1-6, then 0, spell 0x198970, trap 0x198974, divine 0x198978 | |
+| 0x19897C | u32 ptr | 16x16 OBJ icon tiles (2x2, 1D), same slots | icon_attr_*, icon_spell, icon_trap, icon_attr_divine |
+| 0x1989AC | u32 ptr[9] | sheet versions of the 9 icons above, own palettes (not exported) | |
+| 0x1989D4 | u32 ptr[6] | 16x16 sheets: counter, field, equip, continuous, quick-play, ritual | icon_<type> |
+| 0x637394 / 0x637454 | 6 tiles / palette | 8x8 duel versions of the same, same order | icon_<type>_small |
+| 0x1989F0 | u32 ptr[20] | 16x16 race icon sheets, race order 1-20 | icon_race_<race> |
+| 0x67FC3C / 0x67FC5C | palette / 64 tiles | 16x16 duel command icons (not exported) | |
+| 0x68045C / 0x68047C | palette / 128 tiles | command name labels, text (not exported) | |
+| 0x68467C / 0x68487C | palette / 3 x 12 tiles | sword and shield battle markers (not exported) | |
+| 0x68167C / 0x68187C | palette / tiles | A/B button prompts, YES/NO (not exported) | |
+| 0x68557C / 0x68559C | palette / 64 tiles | "Wait..." indicator (not exported) | |
+
+Icon selection (code at 0x5AE8): race 21 uses the trap icon, 22 spell, 24
+divine; monsters use the attribute slot. Spell/trap type icon index = (stats
+bits 17-19) - 1, i.e. subtype * 2 + flag - 1, matching the table in "Stats
+word" (0 counter, 1 field, 2 equip, 3 continuous, 4 quick-play, 5 ritual).
+Frame selection (0x1A238): race 22 -> spell frame, 21 -> trap frame, monsters
+by subtype.
+
+### Field composition
+
+The field sheet uses map columns 0-29 and rows 9-30 of BG1 (240x176 px; the
+duel scrolls BG1 vertically). Index-0 pixels and empty cells show BG0, which
+repeats the 32x32 terrain from the terrain table (entry 0 = default field;
+entry chosen by the low nibble of duel state byte 0x020192E0 + 0x1ACC).
+`field` = overlay over terrain_0; `field_overlay` keeps the transparency.
+Layout in map tiles: zones are 4x4 at columns 5, 9, 13, 17, 21; opponent spell
+row 10, opponent monster row 14, LP boxes rows 18-21 (player columns 4-12,
+opponent 17-25), player monster row 22, player spell row 26 (sharing a
+border with the monster row). Columns 0-3 and 26-29 hold five pile slots
+each. zone_spell and zone_monster are crops of the opponent's zones; they
+look the same. LP digits go into BG2 at 5 digits, tile = 0x244 + set * 10 +
+digit (code at 0x608BC); phase letters at BG2 index 0x286 (player) and 0x273
+(opponent), highlighted tile = normal - 6 (0x60964).
+
 ## Verification
 
 - Stats: Blue-Eyes White Dragon, Dark Magician, Celtic Guardian match known
