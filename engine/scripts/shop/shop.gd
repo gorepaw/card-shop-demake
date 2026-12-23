@@ -42,6 +42,7 @@ var hud: Label
 var hint: Label
 var menu: MenuList
 var card_view: CardView
+var duel_field: DuelField
 var info_panel: PanelContainer
 var info_label: Label
 
@@ -139,6 +140,8 @@ func _dev_flags() -> void:
 		_menu_deck()
 	if Game.has_user_flag("--deck-add"):
 		_menu_deck_add()
+	if Game.has_user_flag("--field"):
+		_show_field_preview()
 	if Game.has_user_flag("--buylist"):
 		var c := Customer.new(Game.rng)
 		c.position = ShopLayout.queue_spot(0)
@@ -177,6 +180,12 @@ func _build_ui() -> void:
 	hud.position = Vector2(4, 1)
 	hud.add_theme_color_override("font_color", UITheme.C_HUD)
 	root.add_child(hud)
+
+	duel_field = DuelField.new()
+	duel_field.inspect.connect(_on_field_inspect)
+	duel_field.closed.connect(func(): _menu_table(true))
+	duel_field.hide()
+	root.add_child(duel_field)
 
 	var foot := ColorRect.new()
 	foot.color = Color("201828e8")
@@ -1110,7 +1119,7 @@ func _menu_table(keep := false) -> void:
 	var st := _deck_status()
 	_open_menu("table", "PLAY TABLE  deck %s" % _deck_counts_label(st), PackedStringArray([
 		"My deck (%d)" % Inventory.total(Game.state.inventory.deck), "Add cards from case",
-		"Check deck", "Duel (coming soon)", "Done"]), keep)
+		"Check deck", "Duel field preview", "Done"]), keep)
 
 
 func _menu_deck(keep := false) -> void:
@@ -1169,6 +1178,33 @@ func _add_to_deck(key: String) -> void:
 		Game.state.inventory.move_to_deck(key)
 		say("Added %s (%d/%d)." % [_card_name(card_key, 24), have + 1, lim])
 	_menu_deck_add(true)
+
+
+## The duel field laid out with your deck (or the case) until duels exist.
+func _show_field_preview() -> void:
+	var pool := []
+	for bucket in [Game.state.inventory.deck, Game.state.inventory.singles]:
+		for k in bucket:
+			var card: Dictionary = Packs.cards.get(Inventory.parse_single(k)["card"], {})
+			if not card.is_empty():
+				pool.append(card)
+		if pool.size() >= 30:
+			break
+	if pool.size() < 20:
+		say("Put some cards in your deck or the case first.")
+		return
+	menu.hide()
+	_mode = "duel"
+	_set_paused(true)
+	duel_field.show_state(DuelField.preview_state(pool, Game.rng))
+	say("Preview only: duels arrive with the rules engine. Z: inspect  X: leave")
+
+
+func _on_field_inspect(card: Dictionary) -> void:
+	duel_field.set_process_unhandled_input(false)
+	_view("CARD", [{"card": card, "rarity": "", "number": ""}], func():
+		duel_field.set_process_unhandled_input(true)
+		_mode = "duel")
 
 
 func _say_deck_check() -> void:
@@ -1271,7 +1307,7 @@ func _on_chosen(i: int) -> void:
 				0: _menu_deck()
 				1: _menu_deck_add()
 				2: _say_deck_check()
-				3: say("Duels arrive with the rules engine.")
+				3: _show_field_preview()
 				4: _close_menu()
 		"deck":
 			_menu_deck_card(_list_keys[i])

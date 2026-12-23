@@ -54,6 +54,11 @@ hand-fill structure deck contents.
 - Era-based boosters so the pool unlocks gradually (early sets first, 2006 cards late game)
 
 ## M3: Duels
+Done: engine-agnostic GBA-style field view (`scripts/duel/duel_field.gd`):
+zones, face-down/defense, piles, hands, LP/phase, cursor + inspect; a
+preview at the play table lays out your own cards. It draws a plain state
+dict the core wrapper will fill.
+
 - Build the OcgDuel GDExtension (needs a C++ toolchain + SCons)
 - Wrap OCG_CreateDuel / Process / GetMessage / SetResponse
 - Rule preset: DUEL_MODE_GOAT (fits the EDS-WC2006 pool) or MR1
