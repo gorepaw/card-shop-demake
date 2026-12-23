@@ -108,7 +108,12 @@ Done so far:
   crowd duelists copy it, and customers mention it. Monthly nationals
   name a winning archetype too, and half the time the local scene copies it.
   Taking first yourself means no archetype wins that night.
+- Sanctioned tournaments at the terminal: once a month with the
+  tournament tables and reputation 65+. $15 fee, a $60 sanctioning cost,
+  a prize pack per 2 players, a sharper field (60% competitive), bigger
+  reputation and loyalty swings, a stronger push on the winner's prices.
+  You can play in them too (4 rounds).
 
 Still to do:
-- Tournament nights, trade-ins: deepen (customer challenges are in)
+- Trade-ins: card-for-card trades (the buylist is in)
 - Export pipeline: bundle packs/default next to the executable

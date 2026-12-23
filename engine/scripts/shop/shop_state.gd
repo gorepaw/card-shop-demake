@@ -21,11 +21,11 @@ var singles_markup := 100                  # percent of market value charged for
 var shelves: Array = []                    # [{ "product": sealed key or "", "count": int, "price": cents }]
 var staff: Array[String] = []              # hired roles (Growth.STAFF keys)
 var upgrades: Array[String] = []           # bought renovations (Growth.UPGRADES ids)
-var event_tonight := {}                    # {"kind": "locals"|"sealed", "fee", "product"} or {}
+var event_tonight := {}                    # {"kind": "locals"|"sealed"|"sanctioned", "fee", "product"} or {}
 var event_fee := 500                       # last locals entry fee, remembered
 var regulars := {}                         # regular id -> {"loyalty", "visits", "wish"}
 var preorders := {}                        # product uid -> boxes paid for, delivered on release
-var meta := {"local": "", "national": ""}  # winning archetypes: last locals, last nationals
+var meta := {"local": "", "national": "", "sanctioned_month": ""}   # winning archetypes; month of the last sanctioned event
 var today := {}
 var history: Array = []
 
@@ -226,7 +226,8 @@ static func from_dict(d: Dictionary) -> ShopState:
 	for uid in pre:
 		s.preorders[uid] = int(pre[uid])
 	var m: Dictionary = d.get("meta", {})
-	s.meta = {"local": str(m.get("local", "")), "national": str(m.get("national", ""))}
+	s.meta = {"local": str(m.get("local", "")), "national": str(m.get("national", "")),
+		"sanctioned_month": str(m.get("sanctioned_month", ""))}
 	var regs: Dictionary = d.get("regulars", {})
 	for id in regs:
 		s.regulars[id] = {"loyalty": float(regs[id].get("loyalty", 30.0)), "visits": int(regs[id].get("visits", 0)),

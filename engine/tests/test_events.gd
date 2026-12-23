@@ -53,3 +53,22 @@ func run(t) -> void:
 	t.check("nationals spike", np.size() == 6 and np.all(func(k): return st.market.card_trend(k) > 1.2))
 	# release window
 	t.check("LOB week hype", Events.release_multiplier(p, "2002-03-10") > 1.0 and Events.release_multiplier(p, "2002-03-25") == 1.0)
+	# sanctioned tournaments: gated by tables, reputation and once a month
+	var sv := ShopState.new()
+	sv.day = 34
+	sv.reputation = 80.0
+	t.check("sanctioned needs tables", Events.sanction_block(sv) != "")
+	sv.upgrades.append("tables")
+	sv.reputation = 40.0
+	t.check("sanctioned needs reputation", Events.sanction_block(sv) != "")
+	sv.reputation = 80.0
+	t.check("sanctioned open", Events.sanction_block(sv) == "")
+	Inventory.add(sv.inventory.sealed, "sets:LOB|unl", 20)
+	var cash0 := sv.cash
+	var sr := Events.run(sv, p, {"kind": "sanctioned"}, rng)
+	t.check("sanctioned draws a crowd (%d)" % sr["players"], sr["players"] >= 8)
+	t.check("sanctioned money", sv.cash == cash0 + sr["players"] * Events.SANCTION_FEE - Events.SANCTION_COST)
+	t.check("sanctioned prizes", sr["prizes"] == sr["players"] / 2)
+	t.check("one a month", Events.sanction_block(sv) != "")
+	sv.day += 7
+	t.check("open again next month", Events.sanction_block(sv) == "")

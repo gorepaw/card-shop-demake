@@ -7,6 +7,10 @@ extends RefCounted
 ##           as prize support; the winning archetype becomes the local meta
 ##           (singles demand, copycat decks) and its best cards get a bump
 ##   sealed  each player buys SEALED_PACKS packs of one product at MSRP
+##   sanctioned  a bigger official tournament, once a month once the shop
+##           has the reputation and the tables: fixed higher fee, a
+##           sanctioning cost, more prize support, bigger reputation swings
+##           and a stronger push on the meta
 ## Release week: a set's first week brings extra visitors.
 ## Nationals: at each month's end the "national" winning deck's cards spike
 ## and last month's hot cards cool off. Half the time the local scene copies
@@ -22,6 +26,16 @@ const SEALED_PACKS := 6
 const RELEASE_VISITORS := 1.3
 const RELEASE_WINDOW := 7              # days a release stays "new"
 const NATIONALS_PICKS := 6
+const SANCTION_REP := 65.0             # reputation needed to host
+const SANCTION_FEE := 1500             # per player
+const SANCTION_COST := 6000            # paid to the organizer each time
+const SANCTION_ROUNDS := 4             # rounds you play if you join (locals: 3)
+const SHARP_FIELD := 0.6               # share of competitive players at sanctioned events
+## Tournament kinds that play like locals, and how they pay out.
+const TOURNEYS := {
+	"locals": {"prize_every": 3, "rep_per": 0.3, "rep_cap": 4.0, "short": 2.0, "nudge": [1.05, 1.15], "loyalty": 2.0},
+	"sanctioned": {"prize_every": 2, "rep_per": 0.6, "rep_cap": 8.0, "short": 3.0, "nudge": [1.1, 1.25], "loyalty": 4.0},
+}
 
 
 static func seats(state: ShopState) -> int:
@@ -33,6 +47,8 @@ static func interest(state: ShopState, kind: String, fee: int, rng: RandomNumber
 	var base := 3.0 + state.reputation / 8.0 + rng.randi_range(-2, 2)
 	if kind == "locals":
 		base *= clampf(1.4 - fee / 1000.0, 0.2, 1.4)
+	elif kind == "sanctioned":
+		base *= 1.8      # players travel for these; the fee doesn't put them off
 	else:
 		base *= 0.7
 	return maxi(roundi(base), 0)
@@ -102,13 +118,14 @@ static func meta_picks(catalog: Node, date: String, n: int, rng: RandomNumberGen
 
 ## Runs tonight's event. Mutates cash, stock, reputation and market.
 ## Returns {"kind", "players", "revenue", "prizes", "short_prizes", "rep",
-## "meta"} ("meta": the winning archetype, locals only). With
+## "meta", "cost"} ("meta": the winning archetype; "cost": the sanctioning
+## cost, already paid). With
 ## event["player_first"] the shop owner took first: no archetype wins.
 static func run(state: ShopState, catalog: Node, event: Dictionary, rng: RandomNumberGenerator) -> Dictionary:
 	var kind: String = event.get("kind", "")
-	var fee := int(event.get("fee", FEE_DEFAULT))
+	var fee := SANCTION_FEE if kind == "sanctioned" else int(event.get("fee", FEE_DEFAULT))
 	var res := {"kind": kind, "players": 0, "revenue": 0, "prizes": 0, "short_prizes": 0, "rep": 0.0}
-	var regulars := Regulars.locals_regulars(state) if kind == "locals" else 0
+	var regulars := Regulars.locals_regulars(state) if TOURNEYS.has(kind) else 0
 	var players := mini(interest(state, kind, fee, rng) + regulars, seats(state))
 	if kind == "sealed":
 		var key: String = event.get("product", "")
@@ -119,9 +136,15 @@ static func run(state: ShopState, catalog: Node, event: Dictionary, rng: RandomN
 		Inventory.take(state.inventory.sealed, key, players * SEALED_PACKS)
 		res["revenue"] = players * SEALED_PACKS * int(b.get("msrp", 399))
 		res["rep"] = 0.4 * players
-	elif kind == "locals":
+	elif TOURNEYS.has(kind):
+		var rules: Dictionary = TOURNEYS[kind]
 		res["revenue"] = players * fee
-		var prizes := players / PRIZE_EVERY
+		if kind == "sanctioned":
+			state.meta["sanctioned_month"] = state.date().substr(0, 7)
+			res["cost"] = SANCTION_COST
+			state.cash -= SANCTION_COST
+			state.today["spent"] += SANCTION_COST
+		var prizes := players / int(rules["prize_every"])
 		var given := 0
 		while given < prizes:
 			var k := best_booster(state, catalog)
@@ -130,18 +153,19 @@ static func run(state: ShopState, catalog: Node, event: Dictionary, rng: RandomN
 			given += Inventory.take(state.inventory.sealed, k, prizes - given)
 		res["prizes"] = given
 		res["short_prizes"] = prizes - given
-		res["rep"] = minf(0.3 * players, 4.0) - 2.0 * res["short_prizes"]
+		res["rep"] = minf(float(rules["rep_per"]) * players, float(rules["rep_cap"])) - float(rules["short"]) * res["short_prizes"]
 		for id in Regulars.ids():
 			if Regulars.CAST[id]["tier"] in ["competitive", "kid"]:
-				Regulars.adjust(state, id, 2.0)
-		res["meta"] = "" if event.get("player_first", false) else locals_winner(state, catalog, players, rng)
+				Regulars.adjust(state, id, float(rules["loyalty"]))
+		res["meta"] = "" if event.get("player_first", false) else locals_winner(state, catalog, players, rng,
+			SHARP_FIELD if kind == "sanctioned" else 0.3)
 		if res["meta"] != "":
 			state.meta["local"] = res["meta"]
 			if players >= 4:
 				var best := Archetypes.best(catalog, res["meta"], state.date(), 6)
 				RandomAgent._shuffle(best, rng)
 				for card_key in best.slice(0, 3):
-					state.market.nudge(card_key, rng.randf_range(1.05, 1.15))
+					state.market.nudge(card_key, rng.randf_range(rules["nudge"][0], rules["nudge"][1]))
 	else:
 		return res
 	res["players"] = players
@@ -153,17 +177,33 @@ static func run(state: ShopState, catalog: Node, event: Dictionary, rng: RandomN
 
 ## The archetype that takes tonight's locals: loyal regulars bring their
 ## decks, the rest of the field is crowd decks (some copying the local meta).
-static func locals_winner(state: ShopState, catalog: Node, players: int, rng: RandomNumberGenerator) -> String:
+static func locals_winner(state: ShopState, catalog: Node, players: int, rng: RandomNumberGenerator, sharp := 0.3) -> String:
 	var date := state.date()
 	var field := []
 	for id in Regulars.ids():
 		if field.size() < players and Regulars.CAST[id]["tier"] != "collector" and Regulars.is_loyal(state, id):
 			field.append({"archetype": Regulars.archetype(catalog, state, id), "tier": Regulars.CAST[id]["tier"]})
 	while field.size() < players:
-		var r := rng.randf()
 		field.append({"archetype": Archetypes.crowd(catalog, date, str(state.meta["local"]), rng),
-			"tier": "competitive" if r < 0.3 else ("kid" if r < 0.5 else "casual")})
+			"tier": crowd_tier(rng.randf(), sharp)})
 	return Archetypes.winner(catalog, date, field, rng)
+
+
+## A tournament crowd duelist's tier from a roll in [0, 1): `sharp` of them
+## are competitive, a fifth kids, the rest casual.
+static func crowd_tier(roll: float, sharp := 0.3) -> String:
+	return "competitive" if roll < sharp else ("kid" if roll < sharp + 0.2 else "casual")
+
+
+## Can the shop host a sanctioned tournament tonight? "" if so, else why not.
+static func sanction_block(state: ShopState) -> String:
+	if not Growth.owned(state, "tables"):
+		return "needs tournament tables"
+	if state.reputation < SANCTION_REP:
+		return "needs reputation %d" % int(SANCTION_REP)
+	if str(state.meta.get("sanctioned_month", "")) == state.date().substr(0, 7):
+		return "one a month"
+	return ""
 
 
 ## True on the last open day of an in-game month.

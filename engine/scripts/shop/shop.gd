@@ -119,6 +119,8 @@ func _dev_flags() -> void:
 			if not Growth.has_staff(Game.state, role):
 				Growth.toggle_staff(Game.state, role)
 		_sync_world()
+	if Game.user_value("--rep=") != "":
+		Game.state.reputation = clampf(Game.user_value("--rep=").to_float(), 0.0, 100.0)
 	if Game.has_user_flag("--growth"):
 		_menu_growth()
 	if Game.has_user_flag("--locals"):
@@ -305,7 +307,7 @@ func _describe(st: Dictionary) -> String:
 			var ev: Dictionary = Game.state.event_tonight
 			if ev.is_empty():
 				return "Play table: build your deck"
-			return "Play table: %s tonight, %d seats" % ["locals" if ev["kind"] == "locals" else "sealed night", Events.seats(Game.state)]
+			return "Play table: %s tonight, %d seats" % [EVENT_NAMES.get(ev["kind"], "event"), Events.seats(Game.state)]
 	return ""
 
 
@@ -397,16 +399,24 @@ func _sync_world() -> void:
 		_clerk = null
 
 
+const EVENT_NAMES := {"locals": "locals", "sealed": "sealed night", "sanctioned": "sanctioned tournament"}
+
+
 func _end_day() -> void:
 	phase = Phase.SUMMARY
 	_set_paused(true)
 	if _locals_offer():
-		var sealed := str(Game.state.event_tonight.get("kind", "")) == "sealed"
-		_open_menu("locals_join", "SEALED NIGHT" if sealed else "LOCALS TONIGHT", PackedStringArray([
-			"Play in it (open %d of your packs)" % Events.SEALED_PACKS if sealed else "Play in it (3 rounds)",
+		var kind := str(Game.state.event_tonight.get("kind", ""))
+		_open_menu("locals_join", str(EVENT_NAMES.get(kind, "event")).to_upper() + " TONIGHT", PackedStringArray([
+			"Play in it (open %d of your packs)" % Events.SEALED_PACKS if kind == "sealed"
+				else "Play in it (%d rounds)" % _rounds_for(kind),
 			"Just host"]))
 		return
 	_finish_day()
+
+
+static func _rounds_for(kind: String) -> int:
+	return Events.SANCTION_ROUNDS if kind == "sanctioned" else LOCALS_ROUNDS
 
 
 ## You can play in your own locals with a legal deck, and in a sealed night
@@ -415,7 +425,7 @@ func _locals_offer() -> bool:
 	if _auto_days > 0 or not _engine_ready():
 		return false
 	match str(Game.state.event_tonight.get("kind", "")):
-		"locals":
+		"locals", "sanctioned":
 			return _deck_status()["ok"]
 		"sealed":
 			var key := str(Game.state.event_tonight.get("product", ""))
@@ -440,9 +450,9 @@ func _join_sealed() -> void:
 			pool += Packs.open_booster(uid).map(func(p): return p["card"]["key"])
 		var r := Game.rng.randf()
 		opps.append({"name": "Player %d" % (n + 1), "regular": "",
-			"tier": "competitive" if r < 0.3 else ("kid" if r < 0.5 else "casual"),
+			"tier": Events.crowd_tier(r),
 			"deck": DeckBuilder.from_pool(Packs, pool, date)})
-	_locals = {"round": 0, "wins": 0, "losses": 0, "opps": opps, "mine": mine}
+	_locals = {"round": 0, "wins": 0, "losses": 0, "opps": opps, "mine": mine, "rounds": LOCALS_ROUNDS}
 	_view("YOUR SEALED POOL", pulls, _next_locals_round)
 
 
@@ -454,6 +464,8 @@ const LOCALS_WIN_REP := 0.5
 
 
 func _join_locals() -> void:
+	var kind := str(Game.state.event_tonight.get("kind", "locals"))
+	var rounds := _rounds_for(kind)
 	var opps := []
 	for id in Regulars.ids():
 		if Regulars.CAST[id]["tier"] in ["competitive", "kid"] and Regulars.is_loyal(Game.state, id):
@@ -461,24 +473,23 @@ func _join_locals() -> void:
 				"archetype": Regulars.archetype(Packs, Game.state, id),
 				"deck": DeckBuilder.for_regular(Packs, Game.state, id)})
 	RandomAgent._shuffle(opps, Game.rng)
-	while opps.size() < LOCALS_ROUNDS:
-		var r := Game.rng.randf()
-		var tier := "competitive" if r < 0.3 else ("kid" if r < 0.5 else "casual")
+	while opps.size() < rounds:
+		var tier := Events.crowd_tier(Game.rng.randf(), Events.SHARP_FIELD if kind == "sanctioned" else 0.3)
 		var arch := Archetypes.crowd(Packs, Game.state.date(), Game.state.meta["local"], Game.rng)
 		opps.append({"name": "Player %d" % (opps.size() + 1), "tier": tier, "regular": "", "archetype": arch,
 			"deck": DeckBuilder.build(Packs, Game.state.date(), tier, Game.rng, arch)})
-	_locals = {"round": 0, "wins": 0, "losses": 0, "opps": opps.slice(0, LOCALS_ROUNDS)}
+	_locals = {"round": 0, "wins": 0, "losses": 0, "opps": opps.slice(0, rounds), "rounds": rounds}
 	_next_locals_round()
 
 
 func _next_locals_round() -> void:
-	if int(_locals["round"]) >= LOCALS_ROUNDS:
+	if int(_locals["round"]) >= int(_locals["rounds"]):
 		_finish_day()
 		return
 	var opp: Dictionary = _locals["opps"][_locals["round"]]
 	_locals["round"] += 1
 	var arch: String = opp.get("archetype", "")
-	say("Locals round %d: vs %s%s" % [_locals["round"], opp["name"],
+	say("Round %d: vs %s%s" % [_locals["round"], opp["name"],
 		" (%s deck)" % Archetypes.label(arch) if arch != "" else ""])
 	var mine: Dictionary = _locals.get("mine", DeckBuilder.from_inventory(Packs, Game.state.inventory.deck))
 	if not _start_duel(mine, opp["deck"],
@@ -500,7 +511,7 @@ func _finish_day() -> void:
 	var event_rep := 0.0
 	if not Game.state.event_tonight.is_empty():
 		var event: Dictionary = Game.state.event_tonight.duplicate()
-		event["player_first"] = not _locals.is_empty() and int(_locals["wins"]) == LOCALS_ROUNDS
+		event["player_first"] = not _locals.is_empty() and int(_locals["wins"]) == int(_locals["rounds"])
 		var ev := Events.run(Game.state, Packs, event, Game.rng)
 		event_rep = ev["rep"]
 		event_line = _event_summary(ev)
@@ -510,7 +521,7 @@ func _finish_day() -> void:
 		event_rep += LOCALS_WIN_REP * w
 		Game.state.reputation = clampf(Game.state.reputation + LOCALS_WIN_REP * w, 0.0, 100.0)
 		event_line += "%sYou went %d-%d%s" % ["  " if event_line != "" else "", w, l,
-			" and took first!" if w == LOCALS_ROUNDS else ""]
+			" and took first!" if w == int(_locals["rounds"]) else ""]
 		_locals = {}
 	var national_line := ""
 	if Events.is_month_end(Game.state):
@@ -1033,6 +1044,9 @@ func _menu_events(keep := false) -> void:
 		items.append("Sealed night: %s x%d each%s" % [_product_label(key), Events.SEALED_PACKS, on.call("sealed")])
 	else:
 		items.append("Sealed night (needs %d+ packs)" % (Events.SEALED_PACKS * 2))
+	var block := Events.sanction_block(st)
+	items.append("Sanctioned  fee %s%s" % [GameDate.money(Events.SANCTION_FEE), on.call("sanctioned")] if block == ""
+		else "Sanctioned (%s)" % block)
 	items.append_array(["Cancel tonight's event", "Done"])
 	_open_menu("events", "EVENTS  %d seats" % Events.seats(st), items, keep)
 
@@ -1051,24 +1065,33 @@ func _choose_event(i: int) -> void:
 				st.event_tonight = {"kind": "sealed", "product": key}
 				say("Sealed night tonight with %s." % _product_label(key))
 		2:
+			var block := Events.sanction_block(st)
+			if block != "":
+				say("Can't host a sanctioned tournament: %s." % block)
+			else:
+				st.event_tonight = {"kind": "sanctioned"}
+				say("Sanctioned tournament tonight: %s to the organizer, 1 prize pack per %d players." % [
+					GameDate.money(Events.SANCTION_COST), int(Events.TOURNEYS["sanctioned"]["prize_every"])])
+		3:
 			st.event_tonight = {}
 			say("No event tonight.")
-		3:
+		4:
 			_menu_terminal(true)
 			return
 	_menu_events(true)
 
 
 func _event_summary(ev: Dictionary) -> String:
+	var name := str(EVENT_NAMES.get(ev["kind"], "event")).capitalize()
 	if ev["players"] == 0:
-		return "%s: nobody came." % ("Locals" if ev["kind"] == "locals" else "Sealed night")
+		return "%s: nobody came." % name
 	if ev["kind"] == "sealed":
 		return "Sealed night: %d players, %s" % [ev["players"], GameDate.money(ev["revenue"])]
-	var line := "Locals: %d players, fees %s, %d prize packs" % [ev["players"], GameDate.money(ev["revenue"]), ev["prizes"]]
+	var line := "%s: %d players, fees %s, %d prizes" % [name, ev["players"], GameDate.money(ev["revenue"]), ev["prizes"]]
 	if ev["short_prizes"] > 0:
 		line += " (%d short!)" % ev["short_prizes"]
 	if str(ev.get("meta", "")) != "":
-		line += "\nLocals winner: a %s deck" % Archetypes.label(ev["meta"])
+		line += "\nWinner: a %s deck" % Archetypes.label(ev["meta"])
 	return line
 
 
