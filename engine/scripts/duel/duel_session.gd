@@ -27,6 +27,7 @@ var phase := "draw"
 var active := 0
 var events: Array[String] = []      # new lines since take_events()
 var last_hint := 0                  # description of the latest "select ..." hint
+var marks: Array[Dictionary] = []   # locs summoned, activated or attacking since take_marks()
 
 var _ai_prompt: Dictionary = {}
 var _last_human: Dictionary = {}
@@ -118,6 +119,12 @@ func answer(response: PackedByteArray) -> void:
 	prompt = {}
 
 
+func take_marks() -> Array[Dictionary]:
+	var out := marks.duplicate()
+	marks.clear()
+	return out
+
+
 func take_events() -> Array[String]:
 	var out := events.duplicate()
 	events.clear()
@@ -170,7 +177,10 @@ func field_state() -> Dictionary:
 			"spells": pb["spells"].map(func(c): return _slot(c)),
 			"field": _slot(pb["field"]),
 		})
-	return {"turn": maxi(turn, 1), "phase": phase, "active": active, "players": players}
+	var chain := []
+	for link in b.get("chain", []):
+		chain.append(card_name(int(link.get("code", 0))))
+	return {"turn": maxi(turn, 1), "phase": phase, "active": active, "players": players, "chain": chain}
 
 
 ## A card as the view draws it: the catalog card with live ATK/DEF.
@@ -221,13 +231,18 @@ func _note(m: Dictionary) -> void:
 			var how: String = {Ocg.MSG_SUMMONING: "summons", Ocg.MSG_SPSUMMONING: "special summons",
 				Ocg.MSG_FLIPSUMMONING: "flip summons"}[int(m["type"])]
 			events.append("%s %s %s." % [_who(int(m["card"]["controller"])), how, card_name(int(m["code"]))])
+			marks.append(m["card"])
 		Ocg.MSG_SET:
 			events.append("%s sets a card." % _who(int(m["card"]["controller"])))
 		Ocg.MSG_CHAINING:
 			events.append("%s activates %s." % [_who(int(m["card"]["controller"])), card_name(int(m["code"]))])
+			marks.append(m["card"])
 		Ocg.MSG_ATTACK:
 			var a: Dictionary = m["attacker"]
 			var who := _who(int(a["controller"]))
+			marks.append(a)
+			if m.get("target") != null:
+				marks.append(m["target"])
 			if m.get("target") == null:
 				events.append("%s attacks directly." % who)
 			else:

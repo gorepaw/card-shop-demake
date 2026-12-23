@@ -49,6 +49,8 @@ var duel_mode := false
 ## (see loc_key), and the ones already picked.
 var selectable := {}
 var chosen := {}
+## Spots to flash briefly (what the rival just used): loc key -> true.
+var flash := {}
 var _rows := ["opp_spells", "opp_monsters", "monsters", "spells", "hand"]
 var _row := 2
 var _col := 0
@@ -155,6 +157,7 @@ func _draw() -> void:
 			var step := minf(30.0, 250.0 / maxf(n, 1))
 			return Rect2(Vector2(192.0 - (step * (n - 1) + ZONE.x) / 2.0 + col * step, HAND_Y), ZONE)
 		return _zone_rect(row, col))
+	_draw_chain(Vector2(4, 70), 18)
 	_draw_panel(me, opp)
 
 
@@ -252,14 +255,18 @@ func _draw_hand(hand: Array) -> void:
 			_draw_cursor(r)
 
 
-## Outlines selectable spots (blinking) and fills picked ones.
+## Outlines selectable spots (blinking), fills picked ones, and flashes
+## spots that were just used.
 func _draw_selection(rect_for: Callable) -> void:
-	if selectable.is_empty():
+	if selectable.is_empty() and flash.is_empty():
 		return
 	var on := int(Time.get_ticks_msec() / 300) % 2 == 0
 	for row in _rows:
 		for col in _row_len(row):
 			var k := _key_at(row, col)
+			if flash.has(k):
+				var fr: Rect2 = rect_for.call(row, col)
+				draw_rect(fr.grow(2), Color(1, 1, 1, 0.9 if int(Time.get_ticks_msec() / 120) % 2 == 0 else 0.3), false, 2.0)
 			if not selectable.has(k):
 				continue
 			var r: Rect2 = rect_for.call(row, col)
@@ -270,8 +277,19 @@ func _draw_selection(rect_for: Callable) -> void:
 
 
 func _process(_delta: float) -> void:
-	if not selectable.is_empty() and visible:
+	if (not selectable.is_empty() or not flash.is_empty()) and visible:
 		queue_redraw()
+
+
+## Chain links under way, newest last, in a corner of the panel.
+func _draw_chain(pos: Vector2, width_chars: int) -> void:
+	var chain: Array = state.get("chain", [])
+	if chain.is_empty():
+		return
+	var shown := chain.slice(-2)
+	for i in shown.size():
+		var n := chain.size() - shown.size() + i + 1
+		_text(("C%d %s" % [n, shown[i]]).substr(0, width_chars), pos + Vector2(0, 10 * i), UITheme.C_BAD)
 
 
 func _draw_cursor(r: Rect2) -> void:
@@ -406,7 +424,8 @@ func _draw_eds() -> void:
 		if row == "hand":
 			var n: int = state["players"][0]["hand"].size()
 			return Rect2(_eds_hand_pos(col, n) + Vector2(4, 0), Vector2(24, 32))
-		return Rect2(_eds_zone(row, col), EDS_CELL))
+		return Rect2(_eds_zone(row, col) + Vector2(4, 0), Vector2(24, 32)))
+	_draw_chain(Vector2(6, 176), 22)
 	_eds_cursor()
 	_eds_panel(me, opp)
 
