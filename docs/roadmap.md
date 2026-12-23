@@ -54,18 +54,24 @@ are cut by design.
 - Era-based boosters so the pool unlocks gradually (early sets first, 2006 cards late game)
 
 ## M3: Duels
-Done: engine-agnostic GBA-style field view (`scripts/duel/duel_field.gd`):
-zones, face-down/defense, piles, hands, LP/phase, cursor + inspect; a
-preview at the play table lays out your own cards. It draws a plain state
-dict the core wrapper will fill.
+Done:
+- Engine-agnostic GBA-style field view (`scripts/duel/duel_field.gd`):
+  zones, face-down/defense, piles, hands, LP/phase, cursor + inspect; a
+  preview at the play table lays out your own cards.
+- OcgDuel GDExtension over ygopro-core (v11, Lua 5.4.8), built with MSVC;
+  Goat duels run real card scripts to the first prompt.
+- Card scripts and engine card data built locally, bundled into exports.
+- Opponent decks (`scripts/duel/deck_builder.gd`): legal 40-card decks from
+  cards released by the in-game date, styled by tier; regulars' decks
+  change monthly.
+- Duel UI graphics from the player's EDS dump (`scripts/duel/duel_skin.gd`),
+  optional, with the drawn look as fallback.
 
-- Build the OcgDuel GDExtension (needs a C++ toolchain + SCons)
-- Wrap OCG_CreateDuel / Process / GetMessage / SetResponse
-- Rule preset: DUEL_MODE_GOAT (fits the EDS-WC2006 pool) or MR1
-- Card scripts fetched locally (gitignored), keyed by passcode
-- Message parser + prompt UI in GDScript, one prompt type at a time,
-  starting with the prompts the restricted pool actually needs
-- Simple rule-based AI with hand-built customer decks
+Next:
+- Message parser, responses and board query in GDScript (in progress)
+- Duel controller: engine + parser + field view, prompt menus one at a time
+- Simple rule-based AI
+- EDS duel UI extraction in the Python importer, then the in-game importer
 
 ## M4: Shop meets duels
 - Tournament nights, customer challenges, trade-ins, a singles market
