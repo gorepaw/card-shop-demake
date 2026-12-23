@@ -4,6 +4,10 @@
 # Output goes to engine/bin/ along with ocgcore.gdextension.
 import os
 
+# ygopro-core and Lua (compiled as C++) unwind script errors with C++
+# exceptions; godot-cpp turns them off unless told otherwise.
+ARGUMENTS.setdefault("disable_exceptions", "no")
+
 env = SConscript("../extern/godot-cpp/SConstruct")
 
 CORE = "#../extern/ygopro-core"
@@ -25,7 +29,7 @@ lua_sources = sorted(
 )
 lua_env = env.Clone()
 if lua_env.get("is_msvc", False):
-    lua_env.Append(CCFLAGS=["/TP"])
+    lua_env.Append(CCFLAGS=["/TP", "/EHsc"])   # C++ flags don't reach .c files
 else:
     lua_env.Append(CCFLAGS=["-x", "c++"])
 lua_objs = [lua_env.SharedObject(f) for f in lua_sources]
