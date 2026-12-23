@@ -64,7 +64,8 @@ static func _matched(entry: Dictionary, exact: bool) -> Dictionary:
 
 
 ## Extracts the dump into `out_dir` (pack.json, cards.json, boosters.json,
-## banlists.json if the game has them, art/*.png), replacing a previous import
+## banlists.json if the game has them, art/*.png, ui/ duel graphics if the
+## layout has them), replacing a previous import
 ## there. Blocks until done. Returns
 ## {"ok": bool, "key": String, "cards": int, "error": String}.
 static func build(bytes: PackedByteArray, out_dir: String, with_art := true) -> Dictionary:
@@ -95,6 +96,10 @@ static func build(bytes: PackedByteArray, out_dir: String, with_art := true) -> 
 	for c in cards:
 		if art.has(c["id"]):
 			c["art"] = "art/%s.png" % c["id"]
+	if with_art and _has_static(layout, "ui_assets"):
+		err = _write_ui(out_dir.path_join("ui"), layout.ui_assets(bytes), layout.get("UI_GLYPH_W"))
+		if err != OK:
+			return _result(key, 0, "cannot write duel graphics: %s" % error_string(err))
 
 	var files := {
 		"cards.json": {"cards": cards},
@@ -111,6 +116,27 @@ static func build(bytes: PackedByteArray, out_dir: String, with_art := true) -> 
 		if err != OK:
 			return _result(key, 0, "cannot write %s: %s" % [file_name, error_string(err)])
 	return _result(key, cards.size(), "")
+
+
+static func _has_static(script: Script, method: String) -> bool:
+	return script.get_script_method_list().any(func(m): return m["name"] == method)
+
+
+## ui/<name>.png plus ui/ui.json ({name: {w, h, glyph_w?}}), like importer.py.
+static func _write_ui(ui_dir: String, images: Dictionary, glyph_w) -> Error:
+	var err := DirAccess.make_dir_recursive_absolute(ui_dir)
+	if err != OK:
+		return err
+	var manifest := {}
+	for name in images:
+		var img: Image = images[name]
+		err = img.save_png(ui_dir.path_join("%s.png" % name))
+		if err != OK:
+			return err
+		manifest[name] = {"w": img.get_width(), "h": img.get_height()}
+		if glyph_w is Dictionary and glyph_w.has(name):
+			manifest[name]["glyph_w"] = glyph_w[name]
+	return _write_json(ui_dir.path_join("ui.json"), manifest)
 
 
 static func _result(key: String, cards: int, error: String) -> Dictionary:
@@ -130,11 +156,14 @@ static func _prepare_dir(out_dir: String) -> Error:
 			err = DirAccess.remove_absolute(path)
 			if err != OK:
 				return err
-	for file_name in DirAccess.get_files_at(art_dir):
-		if file_name.ends_with(".png"):
-			err = DirAccess.remove_absolute(art_dir.path_join(file_name))
-			if err != OK:
-				return err
+	for dir in [art_dir, out_dir.path_join("ui")]:
+		if not DirAccess.dir_exists_absolute(dir):
+			continue
+		for file_name in DirAccess.get_files_at(dir):
+			if file_name.ends_with(".png") or (dir.ends_with("ui") and file_name == "ui.json"):
+				err = DirAccess.remove_absolute(dir.path_join(file_name))
+				if err != OK:
+					return err
 	return OK
 
 
