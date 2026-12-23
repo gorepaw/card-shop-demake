@@ -259,8 +259,20 @@ const LOC_NAMES := {Ocg.LOCATION_HAND: "hand", Ocg.LOCATION_MZONE: "field", Ocg.
 	Ocg.LOCATION_EXTRA: "fusion deck"}
 
 
+## True when `viewer` may not know this card: the other duelist's hand,
+## deck or fusion deck, or their face-down cards. The engine sends real codes
+## for these; the UI must not show them.
+static func is_hidden(c: Dictionary, viewer: int) -> bool:
+	if int(c.get("controller", viewer)) == viewer:
+		return false
+	var loc := int(c.get("location", 0)) & 0xFF
+	if loc in [Ocg.LOCATION_HAND, Ocg.LOCATION_DECK, Ocg.LOCATION_EXTRA]:
+		return true
+	return int(c.get("position", 0)) & Ocg.POS_FACEDOWN != 0
+
+
 func _card_label(c: Dictionary) -> String:
-	var code := int(c.get("code", 0))
+	var code := 0 if is_hidden(c, DuelSession.HUMAN) else int(c.get("code", 0))
 	var where: String = LOC_NAMES.get(int(c.get("location", 0)) & 0xFF, "")
 	if int(c.get("controller", 0)) != DuelSession.HUMAN and where != "":
 		where = "rival " + where

@@ -9,6 +9,15 @@ const TURN_CAP := 30
 
 
 func run(t) -> void:
+	# hidden information: the engine sends real codes, the UI must mask them
+	var opp_hand := {"controller": 1, "location": Ocg.LOCATION_HAND, "sequence": 0, "code": 1}
+	var opp_set := {"controller": 1, "location": Ocg.LOCATION_SZONE, "sequence": 0, "position": Ocg.POS_FACEDOWN_DEFENSE, "code": 1}
+	var opp_up := {"controller": 1, "location": Ocg.LOCATION_MZONE, "sequence": 0, "position": Ocg.POS_FACEUP_ATTACK, "code": 1}
+	var my_set := {"controller": 0, "location": Ocg.LOCATION_SZONE, "sequence": 0, "position": Ocg.POS_FACEDOWN_DEFENSE, "code": 1}
+	t.check("rival's hand is hidden", DuelPrompts.is_hidden(opp_hand, 0))
+	t.check("rival's set card is hidden", DuelPrompts.is_hidden(opp_set, 0))
+	t.check("rival's face-up monster is known", not DuelPrompts.is_hidden(opp_up, 0))
+	t.check("your own set card is known", not DuelPrompts.is_hidden(my_set, 0))
 	if not t.needs_local():
 		return
 	var ed := EngineData.new(t.catalog)

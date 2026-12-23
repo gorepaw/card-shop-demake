@@ -226,7 +226,7 @@ func _smart_battle(m: Dictionary) -> PackedByteArray:
 ## A card's worth for picking: monsters by ATK, others a flat amount.
 func _value(c: Dictionary) -> int:
 	var code := int(c.get("code", 0))
-	if code == 0:
+	if code == 0 or DuelPrompts.is_hidden(c, me):
 		return 1200
 	return _stat(code, "attack") if _stat(code, "type") & 0x1 else 1000
 
