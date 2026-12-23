@@ -384,14 +384,14 @@ func _process(delta: float) -> void:
 func _staff_tick(mins: float) -> void:
 	if Growth.has_staff(Game.state, "clerk") and not queue.is_empty() and queue[0].plan.get("in_line", false):
 		_clerk_timer += mins
-		if _clerk_timer >= Growth.CLERK_MINUTES:
+		if _clerk_timer >= Growth.clerk_minutes(Game.state):
 			_clerk_timer = 0.0
 			_serve(true)
 	else:
 		_clerk_timer = 0.0
 	if Growth.has_staff(Game.state, "stocker"):
 		_stock_timer += mins
-		if _stock_timer >= Growth.STOCK_EVERY:
+		if _stock_timer >= Growth.stock_every(Game.state):
 			_stock_timer = 0.0
 			Growth.restock(Game.state)
 
@@ -1143,8 +1143,9 @@ func _menu_growth(keep := false) -> void:
 	for role in Growth.STAFF_ORDER:
 		var r: Dictionary = Growth.STAFF[role]
 		_growth_ids.append(role)
-		items.append("%s %s/day: %s" % [r["name"], GameDate.money(r["wage"]),
-			"HIRED (Z: let go)" if Growth.has_staff(Game.state, role) else r["desc"]])
+		var hired := Growth.has_staff(Game.state, role)
+		items.append("%s%s %s/day: %s" % [r["name"], " Lv%d" % Growth.level(Game.state, role) if hired else "",
+			GameDate.money(Growth.wage(Game.state, role)), "HIRED (Z: let go)" if hired else r["desc"]])
 	for u in Growth.available(Game.state):
 		_growth_ids.append(u["id"])
 		items.append("Build %s  %s%s" % [str(u["name"]).to_lower(), GameDate.money(u["cost"]),

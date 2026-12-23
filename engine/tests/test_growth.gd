@@ -34,6 +34,18 @@ func run(t) -> void:
 	var old := d.duplicate(); old.erase("staff"); old.erase("upgrades")
 	var st3 := ShopState.from_dict(old)
 	t.check("old save loads", st3 != null and st3.staff.is_empty())
+	# staff skill: levels with days on the job, wages follow, firing resets
+	var sk := ShopState.new()
+	Growth.toggle_staff(sk, "clerk")
+	t.check("new clerk is level 1", Growth.level(sk, "clerk") == 1 and is_equal_approx(Growth.clerk_minutes(sk), 5.0))
+	for i in 10:
+		sk.close_day()
+	t.check("level 2 after 10 days", Growth.level(sk, "clerk") == 2 and Growth.clerk_minutes(sk) < 5.0)
+	t.check("wage rises", Growth.wage(sk, "clerk") > int(Growth.STAFF["clerk"]["wage"]))
+	t.check("skill saved", ShopState.from_dict(JSON.parse_string(JSON.stringify(sk.to_dict()))).staff_days.get("clerk", 0) == 10)
+	Growth.toggle_staff(sk, "clerk")
+	Growth.toggle_staff(sk, "clerk")
+	t.check("rehire starts over", Growth.level(sk, "clerk") == 1)
 	var rng := RandomNumberGenerator.new(); rng.seed = 1
 	var a := 0; var b := 0
 	for i in 200:

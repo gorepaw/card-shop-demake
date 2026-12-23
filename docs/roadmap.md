@@ -121,4 +121,7 @@ Done so far:
   backroom, host a launch at close. Players (1.6x the usual interest) buy
   3 packs each at MSRP and open them there; the set's chase cards get
   hyped and reputation rises.
+- Staff skill: clerks and stockers level up at 10 and 30 days on the
+  job (faster ring-up; more frequent, fuller restocks) and their wage
+  rises 25% per level. Letting someone go loses it.
 - Export pipeline: bundle packs/default next to the executable

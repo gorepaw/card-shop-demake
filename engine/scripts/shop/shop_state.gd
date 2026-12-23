@@ -20,6 +20,7 @@ var market := Market.new()
 var singles_markup := 100                  # percent of market value charged for singles
 var shelves: Array = []                    # [{ "product": sealed key or "", "count": int, "price": cents }]
 var staff: Array[String] = []              # hired roles (Growth.STAFF keys)
+var staff_days := {}                       # role -> days worked (skill)
 var upgrades: Array[String] = []           # bought renovations (Growth.UPGRADES ids)
 var event_tonight := {}                    # {"kind": "locals"|"sealed"|"sanctioned", "fee", "product"} or {}
 var event_fee := 500                       # last locals entry fee, remembered
@@ -172,6 +173,7 @@ func is_bankrupt() -> bool:
 func close_day() -> Dictionary:
 	var wages := Growth.wages(self)
 	var rent := 0 if difficulty == "cozy" and cash < 0 else daily_rent   # cozy: the landlord waits
+	Growth.work_day(self)
 	cash -= rent + wages
 	today["spent"] += rent + wages
 	today["rent"] = rent
@@ -198,7 +200,7 @@ func to_dict() -> Dictionary:
 		"cash": cash, "daily_rent": daily_rent, "reputation": reputation,
 		"inventory": inventory.to_dict(), "shelves": shelves, "history": history,
 		"market": market.to_dict(), "singles_markup": singles_markup,
-		"staff": staff, "upgrades": upgrades, "event_tonight": event_tonight, "event_fee": event_fee,
+		"staff": staff, "staff_days": staff_days, "upgrades": upgrades, "event_tonight": event_tonight, "event_fee": event_fee,
 		"regulars": regulars, "preorders": preorders, "meta": meta,
 	}
 
@@ -220,6 +222,9 @@ static func from_dict(d: Dictionary) -> ShopState:
 	s.singles_markup = int(d.get("singles_markup", 100))
 	s.staff.assign(d.get("staff", []).map(func(x): return str(x)))
 	s.upgrades.assign(d.get("upgrades", []).map(func(x): return str(x)))
+	var sd: Dictionary = d.get("staff_days", {})
+	for role in sd:
+		s.staff_days[role] = int(sd[role])
 	s.event_tonight = d.get("event_tonight", {})
 	s.event_fee = int(d.get("event_fee", 500))
 	var pre: Dictionary = d.get("preorders", {})
