@@ -101,13 +101,35 @@ def main():
         if str(code) not in cards and any(str(code - k) in cards for k in range(1, 5)):
             cards[str(code)] = entry(tokens[code])
             n_tokens += 1
+    # Prompt text: each card's effect strings (str1..str16) and the engine's
+    # system strings.
+    for db in ("cards.cdb", "goat-entries.cdb"):
+        con = sqlite3.connect(f"file:{data_dir / db}?mode=ro", uri=True)
+        cols = ", ".join(f"str{i}" for i in range(1, 17))
+        for row in con.execute(f"select id, {cols} from texts"):
+            e = cards.get(str(row[0]))
+            if e is not None:
+                strs = [x or "" for x in row[1:]]
+                while strs and not strs[-1]:
+                    strs.pop()
+                if strs:
+                    e["strings"] = strs
+        con.close()
+    system = {}
+    conf = data_dir / "strings.conf"
+    if conf.exists():
+        for line in conf.read_text(encoding="utf-8", errors="replace").splitlines():
+            if line.startswith("!system "):
+                code, _, text = line[8:].partition(" ")
+                if code.isdigit():
+                    system[code] = text.strip()
     out_dir = ROOT / "engine-data"
     out_dir.mkdir(exist_ok=True)
-    out = {"format": 1, "cards": cards, "goat": goat, "scripts": files}
+    out = {"format": 1, "cards": cards, "goat": goat, "scripts": files, "system": system}
     (out_dir / "engine_cards.json").write_text(json.dumps(out, separators=(",", ":")), encoding="utf-8")
     missing = len(pool - {int(k) for k in cards})
     print(f"pool {len(pool)}  engine cards {len(cards)} (goat variants {len(goat)})  "
-          f"tokens {n_tokens}  scripts {len(files)}  pool cards not in database {missing}")
+          f"tokens {n_tokens}  system strings {len(system)}  scripts {len(files)}  pool cards not in database {missing}")
     return 0
 
 

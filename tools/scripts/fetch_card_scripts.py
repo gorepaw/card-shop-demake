@@ -6,6 +6,9 @@ local: card-scripts/ is gitignored and never committed or redistributed by
 this repo. They're pinned to a commit tested against the core pinned in
 extern/ygopro-core; move both pins together.
 
+It also fetches the engine's system strings (Project Ignis Distribution,
+config/strings.conf) into card-data/, likewise local-only, for prompt text.
+
 Usage:  python tools/scripts/fetch_card_scripts.py [--dest card-scripts]
 Needs git on PATH. Standard library only.
 """
@@ -13,9 +16,12 @@ import argparse
 import pathlib
 import subprocess
 import sys
+import urllib.request
 
 REPO = "https://github.com/ProjectIgnis/CardScripts"
 PIN = "3a7e05ff5dee3d1ffec088834a2d5bd16acd1408"   # 2026-12-23, works with ygopro-core e7f3e9b
+STRINGS_PIN = "54a6e2395c532648ff762540e9615319fac4f51b"   # Distribution, 2026-12-23
+STRINGS_URL = f"https://raw.githubusercontent.com/ProjectIgnis/Distribution/{STRINGS_PIN}/config/strings.conf"
 
 
 def git(*args, cwd=None):
@@ -34,6 +40,11 @@ def main(argv=None):
     git("fetch", "-q", "--depth", "1", "origin", PIN, cwd=dest)
     git("checkout", "-q", "--detach", PIN, cwd=dest)
     print(f"card scripts at {PIN[:10]} in {dest}")
+    data_dir = dest.parent / "card-data"
+    data_dir.mkdir(exist_ok=True)
+    with urllib.request.urlopen(STRINGS_URL, timeout=60) as r:
+        (data_dir / "strings.conf").write_bytes(r.read())
+    print(f"system strings at {STRINGS_PIN[:10]} in {data_dir}")
     return 0
 
 

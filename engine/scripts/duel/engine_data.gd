@@ -21,6 +21,7 @@ const RACES := {"warrior": 0x1, "spellcaster": 0x2, "fairy": 0x4, "fiend": 0x8, 
 
 var cards := {}             # code string -> engine card data
 var goat := {}              # original passcode string -> Goat-variant code
+var system := {}            # system string id -> text (prompt wording)
 var _script_roots: PackedStringArray = []
 var _catalog: Node
 
@@ -34,6 +35,7 @@ func _init(catalog: Node) -> void:
 			if d is Dictionary:
 				cards = d.get("cards", {})
 				goat = d.get("goat", {})
+				system = d.get("system", {})
 				break
 	for root in ["res://card-scripts", repo.path_join("card-scripts")]:
 		if FileAccess.file_exists(root.path_join("utility.lua")):
@@ -48,6 +50,25 @@ func has_scripts() -> bool:
 ## The code to put in a deck for a card: its Goat-format variant if any.
 func duel_code(passcode: int) -> int:
 	return int(goat.get(str(passcode), passcode))
+
+
+## Text for an effect description: a card string (card code * 16 + index) or
+## a system string; "%ls" becomes `name`. "" when unknown.
+func describe(desc: int, name := "") -> String:
+	if desc <= 0:
+		return ""
+	var text := ""
+	if desc < 0x10000:
+		text = str(system.get(str(desc), ""))
+	else:
+		var code := desc >> 4
+		var e: Dictionary = cards.get(str(code), {})
+		var strs: Array = e.get("strings", [])
+		if strs.is_empty() and int(e.get("alias", 0)) != 0:
+			strs = cards.get(str(int(e["alias"])), {}).get("strings", [])
+		if (desc & 0xF) < strs.size():
+			text = str(strs[desc & 0xF])
+	return text.replace("%ls", name)
 
 
 ## Card reader for OcgDuel.set_card_reader.
