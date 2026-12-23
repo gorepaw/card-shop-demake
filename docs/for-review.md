@@ -2,6 +2,22 @@
 
 Things the code works around for now but someone has to decide. Newest first.
 
+## How players get card scripts
+Duels need Project Ignis CardScripts (AGPL-3.0, one Lua file per card).
+Developers fetch them with `tools/scripts/fetch_card_scripts.py` into the
+gitignored `card-scripts/`. Players need them too, and the design says no
+online features. Options: the player downloads a zip and points the game at
+it (like ROM import); an opt-in one-time download from the title screen; or
+bundling them in releases (license-compatible, but they contain card names,
+which the repo rules keep out).
+
+## Archetype codes and Goat-specific scripts
+Some cards check archetype membership ("setcodes"), and CardScripts' `goat/`
+folder holds Goat-era rulings under their own IDs. Both are mapped only in
+the community card database (BabelCDB `.cdb`, SQLite). The ROMs don't have
+this. Fetching that database locally (gitignored, like the scripts) and
+extracting just setcodes and Goat aliases would fill the gap. OK to fetch?
+
 ## Historical banlists
 The game uses the banlists from the user's WC2006 dump, mapped to dates by
 hand in `engine/scripts/core/banlists.gd` (`DATED`). The mapping is a guess:
