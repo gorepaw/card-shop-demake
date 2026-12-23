@@ -39,6 +39,7 @@ for scope; update it when a decision changes.
 | Importer | Ported into the game (GDScript): the player picks their ROM file on first run; it is read locally and never uploaded. The Python importer stays as a dev and reference tool |
 | Assets | Claude-made placeholder pixel art for now; audio to be decided |
 | Set data | Real set lists, dates and rarities are committed as a curated frozen snapshot (`packs/sets/`); the ROMs' simplified in-game rarities are not used for products |
+| Missing cards | Printings neither ROM contains (87 in the snapshot) are cut: they never appear in packs, the price guide or the market (decided 2026-12-23) |
 
 ## Technical consequences
 
@@ -52,6 +53,5 @@ for scope; update it when a decision changes.
 
 ## Open questions
 
-- How to present the 87 printed cards neither ROM contains (no name/art locally).
 - Structure deck contents need hand-filling (no copy counts in the source).
 - Audio sourcing.

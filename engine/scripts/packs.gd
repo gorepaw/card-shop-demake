@@ -171,7 +171,7 @@ func _load_boosters(meta: Dictionary) -> void:
 		for e in entries:
 			var key := _resolve(pid, str(e[0]))
 			if key == "":
-				missing += 1
+				missing += 1   # cut by design: no local data for it (docs/design.md)
 				continue
 			var rarity: String = str(e[1]) if e.size() > 1 and str(e[1]) != "" else str(cards[key].get("rarity", "common"))
 			var pkey := "%s|%s|%s" % [uid, key, rarity]

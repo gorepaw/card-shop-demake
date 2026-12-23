@@ -45,8 +45,8 @@ In-game importer (GDScript port, output identical to the Python tool):
 title screen "Import game data" or drop a dump on the window; packs go to
 user://packs/. Next: bundle packs/default + packs/sets into exports (an
 EditorExportPlugin adding them under res://packs), web file picking (JS
-bridge), decide how to present the 87 printed cards neither ROM contains;
-hand-fill structure deck contents.
+bridge), hand-fill structure deck contents. Printings neither ROM contains
+are cut by design.
 
 - Map EDS layout: card table, names, stats, passcodes, art tiles/palettes
 - Map WC2006 layout, merge by passcode

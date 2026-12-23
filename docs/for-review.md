@@ -12,11 +12,6 @@ before 2003-01. Options:
 - Commit a curated banlist snapshot (passcode + limit + date, like
   `packs/sets/`) and stop reading lists from the dump.
 
-## Printed cards missing from both ROMs
-87 printings in `packs/sets/` resolve to no local card. They are skipped when
-packs are opened. Options: leave them out, show a generic placeholder card,
-or ship original stand-in cards.
-
 ## Structure deck contents
 The snapshot has no copy counts for structure decks, so fixed decks are not
 sealed products yet. They need hand-filling (passcode + count).
@@ -40,11 +35,6 @@ pack_bundler editor plugin) and checked with a headless `--export-pack`.
 `engine/export_presets.cfg` (Windows + Web presets, excluding tests/) exists
 locally but `.gitignore` excludes it, as is common because presets can hold
 signing passwords. Ours holds none: commit it, or keep it local?
-
-## Duel engine toolchain
-The OcgDuel GDExtension needs a C++ compiler and SCons, neither installed.
-Options: Visual Studio Build Tools, or `pip install ziglang scons` (smaller,
-no installer). Needs an OK before installing anything.
 
 ## Audio
 No sound yet. Needs a source: original chiptune, CC0 packs, or a contributor.
