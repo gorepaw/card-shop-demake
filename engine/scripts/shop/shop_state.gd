@@ -19,6 +19,8 @@ var inventory := Inventory.new()
 var market := Market.new()
 var singles_markup := 100                  # percent of market value charged for singles
 var shelves: Array = []                    # [{ "product": sealed key or "", "count": int, "price": cents }]
+var staff: Array[String] = []              # hired roles (Growth.STAFF keys)
+var upgrades: Array[String] = []           # bought renovations (Growth.UPGRADES ids)
 var today := {}
 var history: Array = []
 
@@ -46,7 +48,7 @@ func reset_today() -> void:
 	today = {
 		"visitors": 0, "packs_sold": 0, "revenue": 0, "spent": 0,
 		"left_empty": 0, "left_pricey": 0, "left_browsing": 0, "left_waiting": 0, "best_pull": "",
-		"singles_sold": 0, "cards_bought": 0,
+		"singles_sold": 0, "cards_bought": 0, "wages": 0,
 	}
 
 
@@ -115,10 +117,12 @@ func is_bankrupt() -> bool:
 	return difficulty == "hard" and cash < 0
 
 
-## Closes the day: pays rent, updates reputation, archives stats.
+## Closes the day: pays rent and wages, updates reputation, archives stats.
 func close_day() -> Dictionary:
-	cash -= daily_rent
-	today["spent"] += daily_rent
+	var wages := Growth.wages(self)
+	cash -= daily_rent + wages
+	today["spent"] += daily_rent + wages
+	today["wages"] = wages
 	var unhappy: int = int(today["left_empty"]) + int(today["left_pricey"]) + int(today["left_waiting"])
 	var happy: int = int(today["visitors"]) - unhappy - int(today["left_browsing"])
 	var delta: float = 0.6 * happy - 1.5 * float(today["left_empty"]) - 1.0 * float(today["left_pricey"]) \
@@ -140,6 +144,7 @@ func to_dict() -> Dictionary:
 		"cash": cash, "daily_rent": daily_rent, "reputation": reputation,
 		"inventory": inventory.to_dict(), "shelves": shelves, "history": history,
 		"market": market.to_dict(), "singles_markup": singles_markup,
+		"staff": staff, "upgrades": upgrades,
 	}
 
 
@@ -158,6 +163,8 @@ static func from_dict(d: Dictionary) -> ShopState:
 	s.inventory = Inventory.from_dict(d.get("inventory", {}))
 	s.market = Market.from_dict(d.get("market", {}))
 	s.singles_markup = int(d.get("singles_markup", 100))
+	s.staff.assign(d.get("staff", []).map(func(x): return str(x)))
+	s.upgrades.assign(d.get("upgrades", []).map(func(x): return str(x)))
 	for i in saved.size():
 		s.shelves[i] = {
 			"product": str(saved[i].get("product", "")),

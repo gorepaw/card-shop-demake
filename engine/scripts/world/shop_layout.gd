@@ -9,7 +9,9 @@ const COLS := 24
 const ROWS := 14
 const SIZE := Vector2(COLS * T, ROWS * T)
 
-const SHELF_COUNT := 4
+const SHELF_COUNT := 4                     # starter shelves; renovations add up to MAX_SHELVES
+const MAX_SHELVES := 6
+const SHELF_XS := [32.0, 80.0, 128.0, 176.0, 224.0, 0.0]   # the sixth replaces the left plant
 const SHELF_Y := 64                        # shelf sprite bottom edge
 const PLAYER_START := Vector2(200, 112)
 
@@ -25,7 +27,7 @@ const EXIT_Y := 182.0
 
 
 static func shelf_x(i: int) -> float:
-	return 32.0 + i * 48.0
+	return SHELF_XS[i]
 
 
 static func shelf_front(i: int) -> Vector2:
@@ -37,10 +39,10 @@ static func queue_spot(n: int) -> Vector2:
 
 
 ## Interaction stations: player's facing point must fall inside `rect`.
-static func stations() -> Array[Dictionary]:
+static func stations(shelf_count := SHELF_COUNT) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
-	for i in SHELF_COUNT:
-		out.append({"kind": "shelf", "index": i, "rect": Rect2(shelf_x(i), 52, 32, 30)})
+	for i in shelf_count:
+		out.append(shelf_station(i))
 	out.append({"kind": "terminal", "index": 0, "rect": Rect2(266, 52, 28, 28)})
 	out.append({"kind": "register", "index": 0, "rect": Rect2(296, 98, 32, 36)})
 	out.append({"kind": "singles", "index": 0, "rect": Rect2(220, 110, 40, 46)})
@@ -48,9 +50,13 @@ static func stations() -> Array[Dictionary]:
 	return out
 
 
+static func shelf_station(i: int) -> Dictionary:
+	return {"kind": "shelf", "index": i, "rect": Rect2(shelf_x(i), 52, 32, 30)}
+
+
 ## Builds tiles, furniture sprites and collision under `world`. Returns
 ## {"tiles": TileMapLayer, "sorted": Node2D (y-sorted layer for actors),
-##  "shelves": [Sprite2D], "door_cells": [Vector2i]}.
+##  "shelves": [Sprite2D], "door_cells": [Vector2i], "plant_left": Sprite2D}.
 static func build(world: Node2D) -> Dictionary:
 	var tiles := TileMapLayer.new()
 	tiles.tile_set = SpriteSheets.tile_set()
@@ -90,7 +96,7 @@ static func build(world: Node2D) -> Dictionary:
 	for i in SHELF_COUNT:
 		shelves.append(_prop(sorted, "shelf_empty", Vector2(shelf_x(i), SHELF_Y)))
 	_prop(sorted, "terminal", Vector2(272, 64))
-	_prop(sorted, "plant", Vector2(4, 64))
+	var plant_left := _prop(sorted, "plant", Vector2(4, 64))
 	_prop(sorted, "plant", Vector2(360, 64))
 	_prop(sorted, "singles_case", Vector2(224, 144))
 	_prop(sorted, "counter", Vector2(288, 144))
@@ -122,7 +128,23 @@ static func build(world: Node2D) -> Dictionary:
 		shape.shape = rect
 		shape.position = r.get_center()
 		solid.add_child(shape)
-	return {"tiles": tiles, "sorted": sorted, "shelves": shelves, "door_cells": door_cells}
+	return {"tiles": tiles, "sorted": sorted, "shelves": shelves, "door_cells": door_cells, "plant_left": plant_left}
+
+
+## Makes the layout show `count` shelves (renovations add, a new game can
+## remove). Returns the shelf sprites that were added.
+static func sync_shelves(layout: Dictionary, count: int) -> Array[Sprite2D]:
+	var shelves: Array[Sprite2D] = layout["shelves"]
+	var added: Array[Sprite2D] = []
+	count = clampi(count, 0, MAX_SHELVES)
+	while shelves.size() > count:
+		shelves.pop_back().queue_free()
+	while shelves.size() < count:
+		var sp := _prop(layout["sorted"], "shelf_empty", Vector2(shelf_x(shelves.size()), SHELF_Y))
+		shelves.append(sp)
+		added.append(sp)
+	layout["plant_left"].visible = count < MAX_SHELVES
+	return added
 
 
 ## Places a furniture sprite with its bottom-left corner at `bottom_left`.

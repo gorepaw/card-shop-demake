@@ -46,6 +46,12 @@ var _ticker_time := 0.0
 var _after_view: Callable           # where the card viewer returns to
 var _list_keys: Array = []          # keys behind the current list menu
 var _seller: Customer               # customer whose cards are on the buylist
+var _clerk: Customer                # staff sprite behind the counter, if hired
+var _clerk_timer := 0.0
+var _stock_timer := 0.0
+var _growth_ids: Array = []         # staff role or upgrade id per growth menu row
+var _dev_speed := 1.0               # --speed=<x>
+var _auto_days := 0                 # --auto-days=<n>
 
 
 func _ready() -> void:
@@ -78,6 +84,8 @@ func _ready() -> void:
 
 
 func _dev_flags() -> void:
+	_dev_speed = maxf(Game.user_value("--speed=", "1").to_float(), 0.1)
+	_auto_days = Game.user_value("--auto-days=", "0").to_int()
 	if Game.state == null:
 		return
 	if Game.has_user_flag("--stock-shelves"):
@@ -87,6 +95,16 @@ func _dev_flags() -> void:
 					break
 	if Game.has_user_flag("--skip-to-open"):
 		minute = OPEN_MIN
+	if Game.has_user_flag("--renovate"):
+		Game.state.cash += 200000
+		for u in Growth.UPGRADES:
+			Growth.buy(Game.state, u["id"])
+		for role in Growth.STAFF_ORDER:
+			if not Growth.has_staff(Game.state, role):
+				Growth.toggle_staff(Game.state, role)
+		_sync_world()
+	if Game.has_user_flag("--growth"):
+		_menu_growth()
 	if Game.has_user_flag("--fill-case"):
 		for key in Game.state.inventory.sealed.keys():
 			for n in mini(6, Inventory.count(Game.state.inventory.sealed, key)):
@@ -241,10 +259,15 @@ func _start_day() -> void:
 	info_panel.hide()
 	minute = float(START_MIN)
 	spawn_minutes.clear()
-	for n in Economy.visitors_for_day(Game.state.reputation, Game.rng):
+	for n in Economy.visitors_for_day(Game.state.reputation, Game.rng, Growth.visitor_multiplier(Game.state)):
 		spawn_minutes.append(Game.rng.randf_range(OPEN_MIN, LAST_SPAWN_MIN))
 	spawn_minutes.sort()
 	player.position = ShopLayout.PLAYER_START
+	_sync_world()
+	_clerk_timer = 0.0
+	_stock_timer = 0.0
+	if Growth.has_staff(Game.state, "stocker"):
+		Growth.restock(Game.state)
 	_set_paused(false)
 	var today: String = Game.state.date()
 	var week_ago := GameDate.add_days(today, -7)
@@ -258,7 +281,7 @@ func _process(delta: float) -> void:
 	_update_hint(delta)
 	if phase != Phase.DAY or get_tree().paused:
 		return
-	Engine.time_scale = 4.0 if Input.is_action_pressed("gba_r") else 1.0
+	Engine.time_scale = (4.0 if Input.is_action_pressed("gba_r") else 1.0) * _dev_speed
 	var mins := delta / MINUTE_SECONDS
 	minute += mins
 	ShopLayout.set_door(layout["tiles"], layout["door_cells"], minute >= OPEN_MIN and minute < CLOSE_MIN)
@@ -270,8 +293,40 @@ func _process(delta: float) -> void:
 			c.patience -= mins
 			if c.patience <= 0.0:
 				_give_up(c)
+	_staff_tick(mins)
 	if minute >= CLOSE_MIN and spawn_minutes.is_empty() and customers.is_empty():
 		_end_day()
+
+
+func _staff_tick(mins: float) -> void:
+	if Growth.has_staff(Game.state, "clerk") and not queue.is_empty() and queue[0].plan.get("in_line", false):
+		_clerk_timer += mins
+		if _clerk_timer >= Growth.CLERK_MINUTES:
+			_clerk_timer = 0.0
+			_serve(true)
+	else:
+		_clerk_timer = 0.0
+	if Growth.has_staff(Game.state, "stocker"):
+		_stock_timer += mins
+		if _stock_timer >= Growth.STOCK_EVERY:
+			_stock_timer = 0.0
+			Growth.restock(Game.state)
+
+
+## Brings the scene in line with the save: shelf count, stations, clerk.
+func _sync_world() -> void:
+	for sp in ShopLayout.sync_shelves(layout, Game.state.shelves.size()):
+		sp.add_child(ShelfStock.new(layout["shelves"].find(sp)))
+	stations = ShopLayout.stations(layout["shelves"].size())
+	var want := Growth.has_staff(Game.state, "clerk")
+	if want and _clerk == null:
+		_clerk = Customer.new(Game.rng)
+		_clerk.position = Vector2(330, 126)
+		layout["sorted"].add_child(_clerk)
+		_clerk.face("down")
+	elif not want and _clerk != null:
+		_clerk.queue_free()
+		_clerk = null
 
 
 func _end_day() -> void:
@@ -290,7 +345,8 @@ func _end_day() -> void:
 		"Packs sold      %d   Singles sold %d" % [s["packs_sold"], s["singles_sold"]],
 		"Cards bought    %d" % s["cards_bought"],
 		"Revenue         %s" % GameDate.money(s["revenue"]),
-		"Spent (+rent)   %s" % GameDate.money(s["spent"]),
+		"Spent           %s  (rent %s, wages %s)" % [GameDate.money(s["spent"]),
+			GameDate.money(Game.state.daily_rent), GameDate.money(s["wages"])],
 		"Walked out: empty %d  pricey %d  line %d" % [s["left_empty"], s["left_pricey"], s["left_waiting"]],
 		"Reputation      %+.1f" % s["rep_delta"],
 		"Cash            %s" % GameDate.money(s["cash_end"]),
@@ -306,6 +362,13 @@ func _end_day() -> void:
 		lines.append_array(["", "Z: next day (saved)"])
 	info_label.text = "\n".join(lines)
 	info_panel.show()
+	if _auto_days > 0:
+		print("\n".join(lines))
+		_auto_days -= 1
+		if _auto_days == 0 or phase == Phase.GAME_OVER:
+			get_tree().quit()
+		else:
+			_start_day.call_deferred()
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -416,14 +479,19 @@ func _reflow_queue() -> void:
 			c.walk([ShopLayout.queue_spot(i)], _on_in_line)
 
 
-func _serve() -> void:
+func _serve(by_clerk := false) -> void:
 	if queue.is_empty() or not queue[0].plan.get("in_line", false):
 		say("Nobody's at the register.")
 		return
 	var c: Customer = queue.front()
 	var plan := c.plan
 	if plan["kind"] == "seller":
-		_menu_buylist(c)
+		if by_clerk:
+			_seller = c
+			c.plan["value"] = Economy.cards_value(Game.state, Packs, plan["cards"])
+			_resolve_buylist(Growth.CLERK_OFFER, true)
+		else:
+			_menu_buylist(c)
 		return
 	queue.pop_front()
 	if plan["kind"] == "singles":
@@ -548,7 +616,7 @@ func _show_title() -> void:
 	phase = Phase.TITLE
 	_set_paused(true)
 	var items := PackedStringArray(["New shop"])
-	if FileAccess.file_exists(Game.SAVE_PATH):
+	if FileAccess.file_exists(Game.save_path):
 		items.insert(0, "Continue")
 	_open_menu("title", "CARD SHOP DEMAKE", items)
 
@@ -574,7 +642,42 @@ func _menu_pick() -> void:
 
 func _menu_terminal(keep := false) -> void:
 	_open_menu("terminal", "TERMINAL  %s" % GameDate.money(Game.state.cash),
-		PackedStringArray(["Order stock", "Open a pack", "Backroom", "Coming soon", "Save game", "Log off"]), keep)
+		PackedStringArray(["Order stock", "Open a pack", "Backroom", "Staff & renovation", "Coming soon", "Save game", "Log off"]), keep)
+
+
+func _menu_growth(keep := false) -> void:
+	_growth_ids.clear()
+	var items := PackedStringArray()
+	for role in Growth.STAFF_ORDER:
+		var r: Dictionary = Growth.STAFF[role]
+		_growth_ids.append(role)
+		items.append("%s %s/day: %s" % [r["name"], GameDate.money(r["wage"]),
+			"HIRED (Z: let go)" if Growth.has_staff(Game.state, role) else r["desc"]])
+	for u in Growth.available(Game.state):
+		_growth_ids.append(u["id"])
+		items.append("Build %s  %s%s" % [str(u["name"]).to_lower(), GameDate.money(u["cost"]),
+			"  (%s)" % u["desc"] if u.has("desc") else ""])
+	_growth_ids.append("")
+	items.append("Done")
+	_open_menu("growth", "STAFF & RENOVATION  cash %s" % GameDate.money(Game.state.cash), items, keep)
+
+
+func _choose_growth(i: int) -> void:
+	var id: String = _growth_ids[i]
+	if id == "":
+		_menu_terminal(true)
+		return
+	if Growth.STAFF.has(id):
+		var hired := Growth.toggle_staff(Game.state, id)
+		var r: Dictionary = Growth.STAFF[id]
+		say(("Hired a %s. Wages are paid at close." % str(r["name"]).to_lower()) if hired else
+			("Let the %s go." % str(r["name"]).to_lower()))
+	elif Growth.buy(Game.state, id):
+		say("%s done!" % Growth.find(id)["name"])
+	else:
+		say("Not enough cash.")
+	_sync_world()
+	_menu_growth(true)
 
 
 func _menu_order(keep := false) -> void:
@@ -686,31 +789,37 @@ func _menu_buylist(c: Customer, keep := false) -> void:
 	_open_menu("buylist", "BUYING %d cards, value %s" % [cards.size(), GameDate.money(value)], items, keep)
 
 
-func _resolve_buylist(i: int) -> void:
+func _resolve_buylist(i: int, by_clerk := false) -> void:
 	var c := _seller
 	var cards: Array = c.plan["cards"]
+	var who := "Your clerk" if by_clerk else "You"
 	if i < Economy.OFFERS.size():
 		var cost: int = int(c.plan["value"]) * Economy.OFFERS[i] / 100
-		if cost > Game.state.cash:
+		if cost > Game.state.cash and by_clerk:
+			i = Economy.OFFERS.size()          # can't afford it: the clerk passes
+		elif cost > Game.state.cash:
 			say("Not enough cash for that offer.")
 			_menu_buylist(c, true)
 			return
+	if i < Economy.OFFERS.size():
+		var cost: int = int(c.plan["value"]) * Economy.OFFERS[i] / 100
 		if Game.rng.randf() < Economy.accept_chance(Economy.OFFERS[i]):
 			Game.state.record_buy(cost, cards.size())
 			for p in cards:
 				Inventory.add(Game.state.inventory.singles,
 					Inventory.single_key(p["set"], p["card"]["key"], p["rarity"], p["edition"], p["condition"]), 1)
 			c.say("deal!")
-			say("Bought %d cards for %s. They're in the case." % [cards.size(), GameDate.money(cost)])
+			say("%s bought %d cards for %s. They're in the case." % [who, cards.size(), GameDate.money(cost)])
 		else:
 			c.say("no way")
-			say("They turned down %d%%." % Economy.OFFERS[i])
+			say("A seller turned down %d%%." % Economy.OFFERS[i])
 	else:
 		c.say("ok...")
 	queue.erase(c)
 	_leave(c, true)
 	_reflow_queue()
-	_close_menu()
+	if not by_clerk:
+		_close_menu()
 
 
 # ------------------------------------------------------------------ deck building
@@ -814,7 +923,7 @@ func _say_deck_check() -> void:
 func _on_chosen(i: int) -> void:
 	match _mode:
 		"title":
-			if FileAccess.file_exists(Game.SAVE_PATH) and i == 0:
+			if FileAccess.file_exists(Game.save_path) and i == 0:
 				menu.hide()
 				if Game.load_game():
 					_start_day()
@@ -852,15 +961,16 @@ func _on_chosen(i: int) -> void:
 					var inv: Inventory = Game.state.inventory
 					say("Backroom: %d sealed  |  %d singles  |  %d in your deck" % [
 						Inventory.total(inv.sealed), Inventory.total(inv.singles), Inventory.total(inv.deck)])
-				3:
+				3: _menu_growth()
+				4:
 					var soon := Distributor.upcoming(Packs, Game.state.date(), 1)
 					if soon.is_empty():
 						say("No more releases announced.")
 					else:
 						var b: Dictionary = Packs.boosters[soon[0]]
 						say("Next release: %s (%s)" % [b["name"], GameDate.short(b["release_date"])])
-				4: say("Saved." if Game.save_game() else "Save failed!")
-				5: _close_menu()
+				5: say("Saved." if Game.save_game() else "Save failed!")
+				6: _close_menu()
 		"order":
 			var avail := Distributor.available(Packs, Game.state.date())
 			if i < avail.size():
@@ -904,6 +1014,8 @@ func _on_chosen(i: int) -> void:
 				2: _menu_deck(true)
 		"deckadd":
 			_add_to_deck(_list_keys[i])
+		"growth":
+			_choose_growth(i)
 		"buylist":
 			if i == Economy.OFFERS.size():
 				_view("THEIR CARDS", _seller.plan["cards"], func(): _menu_buylist(_seller, true))
@@ -915,7 +1027,7 @@ func _on_cancelled() -> void:
 	match _mode:
 		"shelf", "terminal": _close_menu()
 		"pick": _menu_shelf(_ctx, true)
-		"order", "open": _menu_terminal(true)
+		"order", "open", "growth": _menu_terminal(true)
 		"case", "buylist", "table": _close_menu()
 		"deck", "deckadd": _menu_table(true)
 		"deckcard": _menu_deck(true)

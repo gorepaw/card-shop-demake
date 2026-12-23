@@ -19,7 +19,10 @@ pressure; a singles case with a markup; singles shoppers; sellers who bring
 played pulls to the register for a buylist offer. Dated historical banlists
 (provisional). Deck building at the play table from the shop's own cards
 (40-60 main, 15 fusion, 3 copies across printings, banlist by date).
-Next: staff, renovation, events, story.
+Staff (clerk rings up the line and makes buylist offers; stocker refills
+shelves) with daily wages, and renovations (fifth and sixth shelves, window
+sign). Dev hooks for unattended days (--speed, --auto-days) using a separate
+dev save. Next: events and tournaments, story.
 
 - Single-screen shop: shelves, counter, stockroom
 - Buy boosters wholesale, stock shelves, set prices

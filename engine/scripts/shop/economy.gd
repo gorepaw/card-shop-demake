@@ -18,8 +18,8 @@ static func buy_chance(price: int, msrp: int) -> float:
 	return clampf(1.7 - float(price) / float(msrp), 0.0, 1.0)
 
 
-static func visitors_for_day(reputation: float, rng: RandomNumberGenerator) -> int:
-	return 6 + int(reputation / 6.0) + rng.randi_range(-2, 2)
+static func visitors_for_day(reputation: float, rng: RandomNumberGenerator, multiplier := 1.0) -> int:
+	return roundi((6 + int(reputation / 6.0) + rng.randi_range(-2, 2)) * multiplier)
 
 
 ## What one customer does at the shelves. Mutates nothing.
@@ -65,7 +65,7 @@ static func best_rarity(pulls: Array) -> Dictionary:
 ## Runs a whole open-hours day without visuals. Used by tests and future
 ## "skip day". Returns the closed-day summary.
 static func simulate_day(state: ShopState, boosters: Dictionary, rng: RandomNumberGenerator) -> Dictionary:
-	for n in visitors_for_day(state.reputation, rng):
+	for n in visitors_for_day(state.reputation, rng, Growth.visitor_multiplier(state)):
 		state.today["visitors"] += 1
 		var d := decide(state, boosters, rng)
 		if d["action"] == "buy":

@@ -2,7 +2,9 @@ extends Node
 ## Global game session: shop state, save/load, GBA-style input actions.
 
 const SAVE_PATH := "user://save.json"
+const DEV_SAVE_PATH := "user://dev_save.json"   # any dev arg: never touch the real save
 
+var save_path := SAVE_PATH
 var state: ShopState
 var rng := RandomNumberGenerator.new()
 
@@ -10,9 +12,12 @@ var rng := RandomNumberGenerator.new()
 func _ready() -> void:
 	rng.randomize()
 	_setup_input()
-	load_game()   # state stays null without a save: the title menu offers a new game
-	if state == null and has_user_flag("--new-game"):
+	if not OS.get_cmdline_user_args().is_empty():
+		save_path = DEV_SAVE_PATH
+	if has_user_flag("--new-game"):
 		new_game()
+	else:
+		load_game()   # state stays null without a save: the title menu offers a new game
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--day=") and state:
 			state.day = arg.trim_prefix("--day=").to_int()
@@ -21,9 +26,19 @@ func _ready() -> void:
 
 ## Dev hooks, passed after `--` on the Godot command line:
 ##   --screenshot=<png path>  --screenshot-delay=<seconds>  --new-game  --day=<n>
-##   (shop.gd: --stock-shelves --skip-to-open --terminal --open-pack)
+##   (shop.gd: --stock-shelves --skip-to-open --terminal --open-pack --fill-case
+##    --case --buylist --deck --deck-add --renovate --growth --speed=<x>
+##    --auto-days=<n>: play n days unattended, print each summary, quit)
 func has_user_flag(flag: String) -> bool:
 	return OS.get_cmdline_user_args().has(flag)
+
+
+## Value of a `--name=value` dev arg, or `fallback`.
+func user_value(prefix: String, fallback := "") -> String:
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with(prefix):
+			return arg.trim_prefix(prefix)
+	return fallback
 
 
 func _run_cmdline_hooks() -> void:
@@ -66,7 +81,7 @@ func starter_product() -> String:
 
 
 func save_game() -> bool:
-	var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
+	var f := FileAccess.open(save_path, FileAccess.WRITE)
 	if f == null:
 		push_error("Game: cannot write save (%s)" % error_string(FileAccess.get_open_error()))
 		return false
@@ -75,9 +90,9 @@ func save_game() -> bool:
 
 
 func load_game() -> bool:
-	if not FileAccess.file_exists(SAVE_PATH):
+	if not FileAccess.file_exists(save_path):
 		return false
-	var d = JSON.parse_string(FileAccess.get_file_as_string(SAVE_PATH))
+	var d = JSON.parse_string(FileAccess.get_file_as_string(save_path))
 	if not d is Dictionary:
 		push_warning("Game: save unreadable, starting fresh")
 		return false
@@ -90,8 +105,8 @@ func load_game() -> bool:
 
 
 func delete_save() -> void:
-	if FileAccess.file_exists(SAVE_PATH):
-		DirAccess.remove_absolute(ProjectSettings.globalize_path(SAVE_PATH))
+	if FileAccess.file_exists(save_path):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(save_path))
 
 
 ## GBA button map. Keyboard: arrows, Z=A, X=B, Enter=Start, Backspace=Select,
