@@ -38,8 +38,9 @@ static func decide(state: ShopState, boosters: Dictionary, rng: RandomNumberGene
 	var i: int = stocked[rng.randi_range(0, stocked.size() - 1)]
 	var shelf: Dictionary = state.shelves[i]
 	var price: int = shelf["price"]
-	var msrp: int = int(boosters[product_of(shelf)].get("msrp", price))
-	if rng.randf() >= buy_chance(price, msrp):
+	var product: Dictionary = boosters[product_of(shelf)]
+	var msrp: int = int(product.get("msrp", price))
+	if rng.randf() >= buy_chance(price, msrp) * float(product.get("demand", 1.0)):
 		return {"action": "leave", "reason": "pricey" if price > msrp else "browsing", "shelf": i}
 
 	var budget := rng.randi_range(300, 4000)   # cents

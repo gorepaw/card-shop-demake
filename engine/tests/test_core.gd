@@ -19,8 +19,9 @@ func run(t) -> void:
 	var p: Node = t.catalog
 	var lob: Dictionary = p.boosters.get("sets:LOB", {})
 	t.check("LOB from snapshot", lob.get("release_date") == "2002-03-08")
-	t.check("nothing before LOB", Distributor.available(p, "2002-03-04").is_empty())
-	t.check("44 dated products by 2006", Distributor.available(p, "2006-12-31").size() == 44)
+	var cards_only := func(uids: Array) -> Array: return uids.filter(func(u): return not Accessories.is_accessory(p.boosters[u]))
+	t.check("nothing before LOB", cards_only.call(Distributor.available(p, "2002-03-04")).is_empty())
+	t.check("44 dated products by 2006", cards_only.call(Distributor.available(p, "2006-12-31")).size() == 44)
 	t.check("1st edition at launch", Distributor.edition_for(lob, "2002-03-10") == "1st")
 	t.check("unlimited later", Distributor.edition_for(lob, "2002-08-01") == "unl")
 	if not t.needs_local():

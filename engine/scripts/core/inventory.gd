@@ -73,9 +73,9 @@ static func roll_condition(rng: RandomNumberGenerator) -> String:
 ## Opens one sealed unit (pack or deck) from the backroom into singles.
 ## Returns the pulled printings with "edition" and "condition" added, or [].
 func open_sealed(key: String, catalog: Node, rng: RandomNumberGenerator) -> Array[Dictionary]:
-	if take(sealed, key, 1) == 0:
-		return []
 	var parts := split_sealed(key)
+	if Accessories.is_accessory(catalog.boosters.get(parts[0], {})) or take(sealed, key, 1) == 0:
+		return []
 	var pulls: Array[Dictionary] = catalog.open_booster(parts[0])
 	for p in pulls:
 		p["edition"] = parts[1]

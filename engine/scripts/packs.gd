@@ -86,6 +86,7 @@ func reload() -> void:
 	for meta in found:
 		_load_boosters(meta)
 		_load_banlists(meta)
+	Accessories.register(self)
 
 
 func _load_cards(meta: Dictionary) -> void:

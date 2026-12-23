@@ -8,20 +8,24 @@ const BOX_SIZES := {"booster": 24, "special_booster": 24, "starter": 6, "structu
 
 ## Product uids orderable on `date`. Dated products (real set data) are
 ## authoritative when present; otherwise every product is orderable.
+## Accessories are always orderable and listed last.
 static func available(catalog: Node, date: String) -> Array[String]:
 	var dated: Array[String] = []
 	var undated: Array[String] = []
+	var extras: Array[String] = []
 	for uid in catalog.boosters:
 		var b: Dictionary = catalog.boosters[uid]
 		var rel := str(b.get("release_date", ""))
-		if rel == "":
+		if Accessories.is_accessory(b):
+			extras.append(uid)
+		elif rel == "":
 			undated.append(uid)
 		elif rel <= date:
 			dated.append(uid)
 	if has_dated(catalog):
 		dated.sort_custom(func(a, b): return catalog.boosters[a]["release_date"] < catalog.boosters[b]["release_date"])
-		return dated
-	return undated
+		return dated + extras
+	return undated + extras
 
 
 static func has_dated(catalog: Node) -> bool:
@@ -44,7 +48,7 @@ static func upcoming(catalog: Node, date: String, limit := 3) -> Array[String]:
 
 static func edition_for(product: Dictionary, date: String) -> String:
 	var rel := str(product.get("release_date", ""))
-	if rel == "" or str(product.get("product_type", "booster")) in ["tin", "promo"]:
+	if rel == "" or str(product.get("product_type", "booster")) in ["tin", "promo", "accessory"]:
 		return "unl"
 	return "1st" if GameDate.days_between(rel, date) < FIRST_EDITION_DAYS else "unl"
 

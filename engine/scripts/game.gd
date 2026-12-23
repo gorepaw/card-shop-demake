@@ -73,7 +73,8 @@ func new_game(pacing := "month_per_week", difficulty := "cozy") -> void:
 ## date, or the first upcoming one (an early "pre-release allocation").
 func starter_product() -> String:
 	var today := state.date() if state else ShopState.START_DATE
-	var avail := Distributor.available(Packs, today)
+	var avail := Distributor.available(Packs, today).filter(
+		func(uid): return not Accessories.is_accessory(Packs.boosters[uid]))
 	if not avail.is_empty():
 		return avail[-1]
 	var soon := Distributor.upcoming(Packs, today, 1)

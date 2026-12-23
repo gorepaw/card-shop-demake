@@ -614,6 +614,8 @@ func _on_interact(point: Vector2) -> void:
 func _product_label(key: String) -> String:
 	var parts := Inventory.split_sealed(key)
 	var b: Dictionary = Packs.boosters.get(parts[0], {})
+	if Accessories.is_accessory(b):
+		return str(b["name"])
 	var code := str(b.get("set_code", ""))
 	if code == "":
 		code = str(b.get("name", parts[0])).substr(0, 14)
@@ -801,8 +803,9 @@ func _menu_order(keep := false) -> void:
 	var today: String = Game.state.date()
 	for uid in Distributor.available(Packs, today):
 		var b: Dictionary = Packs.boosters[uid]
-		items.append("%s %s  %s/%d" % [_product_label(Inventory.sealed_key(uid, Distributor.edition_for(b, today))),
-			str(b.get("product_type", "booster")).substr(0, 7), GameDate.money(Distributor.box_cost(b)), Distributor.box_size(b)])
+		var kind := "" if Accessories.is_accessory(b) else " " + str(b.get("product_type", "booster")).substr(0, 7)
+		items.append("%s%s  %s/%d" % [_product_label(Inventory.sealed_key(uid, Distributor.edition_for(b, today))),
+			kind, GameDate.money(Distributor.box_cost(b)), Distributor.box_size(b)])
 	if items.is_empty():
 		items.append("(nothing released yet)")
 	_open_menu("order", "ORDER  cash %s" % GameDate.money(Game.state.cash), items, keep)
@@ -810,7 +813,11 @@ func _menu_order(keep := false) -> void:
 
 func _menu_open_pack(keep := false) -> void:
 	var items := PackedStringArray()
+	_list_keys.clear()
 	for k in Game.state.inventory.sealed:
+		if Accessories.is_accessory(Packs.boosters.get(Inventory.split_sealed(k)[0], {})):
+			continue
+		_list_keys.append(k)
 		items.append("%s  x%d" % [_product_label(k), Game.state.inventory.sealed[k]])
 	if items.is_empty():
 		say("No sealed product in the backroom.")
@@ -1096,7 +1103,7 @@ func _on_chosen(i: int) -> void:
 				say(("Ordered a box of %s." % b["name"]) if Game.state.order_box(avail[i], b) else "Not enough cash.")
 			_menu_order(true)
 		"open":
-			_open_pack(Game.state.inventory.sealed.keys()[i])
+			_open_pack(_list_keys[i])
 		"case":
 			match i:
 				0: _menu_browse()

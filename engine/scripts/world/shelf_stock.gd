@@ -33,7 +33,7 @@ func _draw() -> void:
 		return
 	var uid: String = Inventory.split_sealed(s["product"])[0]
 	var ptype := str(Packs.boosters.get(uid, {}).get("product_type", "booster"))
-	var icon: Texture2D = _icons["deck_icon" if ptype in ["starter", "structure"] else ("tin_icon" if ptype == "tin" else "pack_icon")]
+	var icon: Texture2D = _icons["deck_icon" if ptype in ["starter", "structure"] else ("tin_icon" if ptype in ["tin", "accessory"] else "pack_icon")]
 	var col := product_color(uid)
 	for n in mini(int(s["count"]), PER_ROW * ROW_Y.size()):
 		var x := 3 + (n % PER_ROW) * 7
