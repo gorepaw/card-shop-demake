@@ -64,14 +64,17 @@ Done:
 - Opponent decks (`scripts/duel/deck_builder.gd`): legal 40-card decks from
   cards released by the in-game date, styled by tier; regulars' decks
   change monthly.
-- Duel UI graphics from the player's EDS dump (`scripts/duel/duel_skin.gd`),
-  optional, with the drawn look as fallback.
+- Duel UI graphics from the player's EDS dump: both importers extract the
+  field, card backs and frames, cursor, digits, phase letters and icons into
+  the local pack's ui/; the field view switches to the EDS layout when they
+  are present (`scripts/duel/duel_skin.gd`), drawn look otherwise.
 
 Next:
 - Message parser, responses and board query in GDScript (in progress)
 - Duel controller: engine + parser + field view, prompt menus one at a time
 - Simple rule-based AI
-- EDS duel UI extraction in the Python importer, then the in-game importer
+- Field terrains per field spell (15 extracted, mapping unknown); command
+  icons and prompts (located, not yet extracted)
 
 ## M4: Shop meets duels
 - Tournament nights, customer challenges, trade-ins, a singles market
