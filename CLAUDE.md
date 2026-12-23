@@ -25,3 +25,7 @@ project in `engine/`; see README.md, docs/design.md (scope decisions: check befo
 - Importer: Python 3, standard library only. Run with `python -I` when reading dumps.
 - Run Godot headless for checks (no windows):
   `"C:/Program Files (x86)/Steam/steamapps/common/Godot Engine/godot.windows.opt.tools.64.exe" --headless --path engine ...`
+- Tests: `--headless --path engine -s res://tests/run_tests.gd < /dev/null`
+  (exit code = failures). Reference cards by passcode, never by name.
+- Dev hooks (after `--`) use `user://dev_save.json`, never the real save;
+  `--auto-days=<n> --speed=<x>` plays whole days unattended. See game.gd.

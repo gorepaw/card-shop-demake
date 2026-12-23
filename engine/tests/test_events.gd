@@ -1,0 +1,55 @@
+extends RefCounted
+## Locals, sealed nights, nationals, release-week hype.
+
+
+func run(t) -> void:
+	var p: Node = t.catalog
+	if not t.needs_local():
+		return
+	var rng := RandomNumberGenerator.new(); rng.seed = 7
+	var st := ShopState.new()
+	st.day = 34   # month_per_week: Jul 25 2002, last day of the month
+	t.check("month end", Events.is_month_end(st) and not (func(): st.day = 33; var r = Events.is_month_end(st); st.day = 34; return r).call())
+	t.check("released pool grows", Events.released_cards(p, "2002-04-01").size() < Events.released_cards(p, "2004-01-01").size())
+	t.check("no pool before LOB", Events.released_cards(p, "2002-01-01").is_empty())
+	# meta picks are strong, distinct, released
+	var restricted := Banlists.ever_restricted(p)
+	var pool := Events.released_cards(p, "2002-07-25")
+	var counts := {}
+	for i in 30:
+		for k in Events.meta_picks(p, "2002-07-25", 6, rng):
+			counts[k] = counts.get(k, 0) + 1
+	var top := counts.keys()
+	top.sort_custom(func(a, b): return counts[a] > counts[b])
+	var strong := top.slice(0, 10).filter(func(k): return Events.power(p, k, "2002-07-25", restricted) >= 1.0).size()
+	t.check("top picks strong (%d/10)" % strong, strong == 10)
+	t.check("picks released", top.all(func(k): return k in pool))
+	var picks := Events.meta_picks(p, "2004-06-01", 6, rng)
+	t.check("6 distinct", picks.size() == 6 and picks.duplicate().filter(func(k): return picks.count(k) == 1).size() == 6)
+	t.check("no forbidden in 2004", picks.all(func(k): return Banlists.limit(p, k, "2004-06-01") > 0))
+	# locals with and without prize stock
+	st.reputation = 60.0
+	Inventory.add(st.inventory.sealed, "sets:LOB|unl", 10)
+	var cash := st.cash
+	var r := Events.run(st, p, {"kind": "locals", "fee": 500}, rng)
+	t.check("seats cap", r["players"] <= Events.SEATS)
+	t.check("fees", st.cash == cash + r["players"] * 500 and r["revenue"] == r["players"] * 500)
+	t.check("prizes taken", Inventory.count(st.inventory.sealed, "sets:LOB|unl") == 10 - r["players"] / 3 and r["short_prizes"] == 0)
+	st.inventory.sealed.clear()
+	r = Events.run(st, p, {"kind": "locals", "fee": 0}, rng)
+	t.check("short prizes hurt", r["players"] < 3 or (r["short_prizes"] > 0 and r["rep"] < 0.3 * r["players"]))
+	# sealed
+	Inventory.add(st.inventory.sealed, "sets:MRD|1st", 20)
+	cash = st.cash
+	r = Events.run(st, p, {"kind": "sealed", "product": "sets:MRD|1st"}, rng)
+	t.check("sealed limited by stock", r["players"] <= 3 and Inventory.count(st.inventory.sealed, "sets:MRD|1st") == 20 - r["players"] * 6)
+	t.check("sealed revenue", st.cash - cash == r["players"] * 6 * int(p.boosters["sets:MRD"].get("msrp", 399)))
+	# tables
+	st.upgrades.append("tables")
+	t.check("tables add seats", Events.seats(st) == 16)
+	# nationals
+	var before := st.market.trend.duplicate()
+	var np := Events.nationals(st, p, rng)
+	t.check("nationals spike", np.size() == 6 and np.all(func(k): return st.market.card_trend(k) > 1.2))
+	# release window
+	t.check("LOB week hype", Events.release_multiplier(p, "2002-03-10") > 1.0 and Events.release_multiplier(p, "2002-03-25") == 1.0)
