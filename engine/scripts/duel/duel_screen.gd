@@ -3,6 +3,8 @@ extends Control
 ## A live duel on screen: DuelField for the board, a MenuList for prompts.
 ## On your turn, A on a card lists what it can do; Start or B opens the
 ## phase menu (battle, end turn, cards the cursor can't reach, surrender).
+## Choosing cards that are all on the field or in your hand happens on the
+## field: the choices blink, A picks, Start confirms, B cancels.
 ## The rival's moves play out with a short pause per event.
 
 signal finished(winner: int)        # 0 you, 1 rival, 2 draw
@@ -18,7 +20,8 @@ var menu: MenuList
 
 ## What to show in the footer when no event line is up.
 var status := ""
-var _ctx: Dictionary = {}           # the open menu: {kind, items, multi, picked, cancel}
+var _ctx: Dictionary = {}
+var _pick: Dictionary = {}          # field picking: {cards, multi, cancel, picked, title}           # the open menu: {kind, items, multi, picked, cancel}
 var _busy := false                  # stepping the engine
 var _over := false
 
@@ -30,7 +33,8 @@ func _init() -> void:
 	field = DuelField.new()
 	field.duel_mode = true
 	field.picked.connect(_on_picked)
-	field.menu_requested.connect(_on_phase_menu)
+	field.menu_requested.connect(_on_start)
+	field.back_requested.connect(_on_back)
 	add_child(field)
 	menu = MenuList.new()
 	menu.position = Vector2(4, 100)
@@ -102,8 +106,44 @@ func _ask() -> void:
 		status = "%s. Z: act on a card  X/Enter: phase menu" % where
 		return
 	var p := prompts.menu(m)
+	if int(m["type"]) in [Ocg.MSG_SELECT_CARD, Ocg.MSG_SELECT_TRIBUTE] \
+			and m["cards"].all(func(c): return DuelPrompts.reachable(c)):
+		_begin_pick(m, p)
+		return
 	status = "Z: choose" + ("  X: cancel" if p["cancel"] != null else "")
 	_open(p["title"], p["items"], "prompt", p["multi"], p["cancel"])
+
+
+func _begin_pick(m: Dictionary, p: Dictionary) -> void:
+	_pick = {"cards": m["cards"], "multi": p["multi"], "cancel": p["cancel"], "picked": [], "title": p["title"]}
+	var keys := {}
+	for c in m["cards"]:
+		keys[_key(c)] = true
+	field.selectable = keys
+	field.chosen = {}
+	field.focus_loc(m["cards"][0])
+	menu.hide()
+	field.set_process_unhandled_input(true)
+	_pick_status()
+
+
+func _pick_status() -> void:
+	var multi = _pick["multi"]
+	status = "%s  Z: pick%s%s" % [_pick["title"],
+		"  Enter: done (%d)" % _pick["picked"].size() if multi != null else "",
+		"  X: cancel" if _pick["cancel"] != null else ""]
+	message.emit(status)
+
+
+static func _key(c: Dictionary) -> String:
+	return DuelField.loc_key(int(c["controller"]), int(c["location"]), int(c["sequence"]))
+
+
+func _end_pick() -> void:
+	_pick = {}
+	field.selectable = {}
+	field.chosen = {}
+	field.queue_redraw()
 
 
 func _open(title: String, items: Array, kind: String, multi = null, cancel = null) -> void:
@@ -136,6 +176,7 @@ func _close_menu() -> void:
 func _respond(response: PackedByteArray) -> void:
 	menu.hide()
 	_ctx = {}
+	_end_pick()
 	session.answer(response)
 	_advance()
 
@@ -144,6 +185,26 @@ func _respond(response: PackedByteArray) -> void:
 
 func _on_picked(loc: Dictionary) -> void:
 	if _busy or _over or session.prompt.is_empty():
+		return
+	if not _pick.is_empty():
+		var k := DuelField.loc_key(int(loc["controller"]), int(loc["location"]), int(loc["sequence"]))
+		var idx := -1
+		for i in _pick["cards"].size():
+			if _key(_pick["cards"][i]) == k:
+				idx = i
+		if idx < 0:
+			return
+		var multi = _pick["multi"]
+		if multi == null:
+			_respond(OcgResponses.select_cards([idx]))
+			return
+		if idx in _pick["picked"]:
+			_pick["picked"].erase(idx)
+			field.chosen.erase(k)
+		elif _pick["picked"].size() < int(multi["max"]):
+			_pick["picked"].append(idx)
+			field.chosen[k] = true
+		_pick_status()
 		return
 	var items: Array = prompts.commands_for(session.prompt, int(loc["controller"]), int(loc["location"]),
 		int(loc["sequence"]))
@@ -154,6 +215,28 @@ func _on_picked(loc: Dictionary) -> void:
 		return
 	items.append({"label": "Back", "back": true})
 	_open(str(card.get("name", "Card")) if not card.is_empty() else "Card", items, "commands")
+
+
+func _on_start() -> void:
+	if not _pick.is_empty():
+		var multi = _pick["multi"]
+		if multi == null:
+			return
+		var n: int = _pick["picked"].size()
+		if n < int(multi["min"]) or n > int(multi["max"]):
+			message.emit("Pick %s." % prompts._range_text(int(multi["min"]), int(multi["max"])))
+			return
+		_respond(multi["build"].call(_pick["picked"].duplicate()))
+		return
+	_on_phase_menu()
+
+
+func _on_back() -> void:
+	if not _pick.is_empty():
+		if _pick["cancel"] != null:
+			_respond(_pick["cancel"])
+		return
+	_on_phase_menu()
 
 
 func _on_phase_menu() -> void:

@@ -21,9 +21,10 @@ extends Control
 
 signal inspect(card: Dictionary)
 signal closed
-## Duel mode: A on a zone or hand card, and Start/B for the phase menu.
+## Duel mode: A on a zone or hand card, Start, and B.
 signal picked(loc: Dictionary)
 signal menu_requested
+signal back_requested
 
 const ZONE := Vector2(24, 32)
 const GAP := 4.0
@@ -44,6 +45,10 @@ const KIND_FRAME := {"normal": Color("d8b060"), "effect": Color("c86830"), "fusi
 var state: Dictionary = {}
 ## In a live duel A picks (see `picked`) and B doesn't leave the field.
 var duel_mode := false
+## Highlighted spots while choosing cards on the field: loc key -> true
+## (see loc_key), and the ones already picked.
+var selectable := {}
+var chosen := {}
 var _rows := ["opp_spells", "opp_monsters", "monsters", "spells", "hand"]
 var _row := 2
 var _col := 0
@@ -68,6 +73,40 @@ func update_state(s: Dictionary) -> void:
 	state = s
 	_col = clampi(_col, 0, maxi(_row_len(_rows[_row]) - 1, 0))
 	queue_redraw()
+
+
+static func loc_key(controller: int, location: int, sequence: int) -> String:
+	return "%d:%d:%d" % [controller, location, sequence]
+
+
+## Puts the cursor on an engine location, if the view shows it.
+func focus_loc(loc: Dictionary) -> void:
+	var c := int(loc["controller"])
+	var l := int(loc["location"])
+	var seq := int(loc["sequence"])
+	var row := ""
+	var col := seq
+	match l:
+		0x02: row = "hand" if c == 0 else ""
+		0x04: row = "monsters" if c == 0 else "opp_monsters"
+		0x08: row = "spells" if c == 0 else "opp_spells"
+	if row == "" or seq > 4 and l != 0x02:
+		return
+	if c == 1:
+		col = 4 - seq
+	_row = _rows.find(row)
+	_col = col
+	queue_redraw()
+
+
+## The spot a row/column shows, as a loc key.
+func _key_at(row: String, col: int) -> String:
+	match row:
+		"hand": return loc_key(0, 0x02, col)
+		"monsters": return loc_key(0, 0x04, col)
+		"spells": return loc_key(0, 0x08, col)
+		"opp_monsters": return loc_key(1, 0x04, 4 - col)
+		_: return loc_key(1, 0x08, 4 - col)
 
 
 ## The cursor as an engine location: {controller, location, sequence}.
@@ -110,6 +149,12 @@ func _draw() -> void:
 	for i in n_opp:
 		_draw_back(Rect2(Vector2(192 - n_opp * 7 + i * 14, -20), ZONE))
 	_draw_hand(me["hand"])
+	_draw_selection(func(row: String, col: int) -> Rect2:
+		if row == "hand":
+			var n: int = me["hand"].size()
+			var step := minf(30.0, 250.0 / maxf(n, 1))
+			return Rect2(Vector2(192.0 - (step * (n - 1) + ZONE.x) / 2.0 + col * step, HAND_Y), ZONE)
+		return _zone_rect(row, col))
 	_draw_panel(me, opp)
 
 
@@ -205,6 +250,28 @@ func _draw_hand(hand: Array) -> void:
 		_draw_card_face(r, hand[i])
 		if _rows[_row] == "hand" and _col == i:
 			_draw_cursor(r)
+
+
+## Outlines selectable spots (blinking) and fills picked ones.
+func _draw_selection(rect_for: Callable) -> void:
+	if selectable.is_empty():
+		return
+	var on := int(Time.get_ticks_msec() / 300) % 2 == 0
+	for row in _rows:
+		for col in _row_len(row):
+			var k := _key_at(row, col)
+			if not selectable.has(k):
+				continue
+			var r: Rect2 = rect_for.call(row, col)
+			if chosen.has(k):
+				draw_rect(r, Color(C_CURSOR, 0.45))
+			var c := Color("70e0f8") if on or chosen.has(k) else Color("70e0f8", 0.45)
+			draw_rect(r.grow(1), c, false, 2.0)
+
+
+func _process(_delta: float) -> void:
+	if not selectable.is_empty() and visible:
+		queue_redraw()
 
 
 func _draw_cursor(r: Rect2) -> void:
@@ -335,6 +402,11 @@ func _draw_eds() -> void:
 		if _rows[_row] == "hand" and _col == i:
 			pos.y -= 4
 		_eds_card(pos, hand[i], true, false)
+	_draw_selection(func(row: String, col: int) -> Rect2:
+		if row == "hand":
+			var n: int = state["players"][0]["hand"].size()
+			return Rect2(_eds_hand_pos(col, n) + Vector2(4, 0), Vector2(24, 32))
+		return Rect2(_eds_zone(row, col), EDS_CELL))
 	_eds_cursor()
 	_eds_panel(me, opp)
 
@@ -494,8 +566,10 @@ func _unhandled_input(event: InputEvent) -> void:
 			var card := selected_card()
 			if not card.is_empty():
 				inspect.emit(card)
-	elif duel_mode and (event.is_action_pressed("gba_b") or event.is_action_pressed("gba_start")):
+	elif duel_mode and event.is_action_pressed("gba_start"):
 		menu_requested.emit()
+	elif duel_mode and event.is_action_pressed("gba_b"):
+		back_requested.emit()
 	elif event.is_action_pressed("gba_b"):
 		hide()
 		closed.emit()
