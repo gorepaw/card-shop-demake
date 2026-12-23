@@ -35,21 +35,45 @@ git submodule update --init --recursive
 
 Open `engine/project.godot` in Godot 4.8+ and run (F5).
 
-Controls: arrows move, Z = A (use / confirm), X = B (back), hold S = fast
-forward, hold A while changing prices for bigger steps. Gamepads work too.
+Controls: arrows move, Z = A (use / confirm / talk), X = B (back), hold S =
+fast forward, hold A while changing prices for bigger steps. Gamepads work too.
 
-### Building a local pack (optional)
+### What's in so far
+
+- Walk the shop floor; everything happens at stations: shelves, the
+  stockroom terminal, the register, the singles case and the play table.
+- Real release calendar (2002-2006) with two pacing modes, 1st Edition
+  windows, pre-orders, release-week crowds and an era-long card boom.
+- Sealed product, accessories, singles with a markup, and a buylist for
+  customers who bring cards in.
+- Simulated market: prices by rarity, playability, dated banlists, edition,
+  condition, hype and print status, moved by monthly national results.
+- Locals and sealed nights, staff (clerk, stocker), renovations.
+- Named regulars (placeholder cast) with loyalty and wishlists.
+- Deck building from the shop's own cards, legal by the banlist of the day.
+- Duels are next (rules engine wrapper, see `native/`).
+
+### Using your own game data (optional)
+
+In game: on the title screen choose **Import game data** and pick a dump you
+own (or drop the file on the window). It's read on your machine and the
+result is stored in the game's user folder; nothing is uploaded.
+
+From a checkout, the Python tool does the same into `packs/local/`:
 
 ```sh
 python tools/importer/importer.py scan path/to/your/roms
-```
-
-```sh
 python tools/importer/importer.py build path/to/your/roms
 ```
 
 `scan` identifies supported dumps by header and hash; `build` extracts card
-data and art into `packs/local/` (never committed).
+data and art. Packs built from dumps are never committed or distributed.
+
+### Tests
+
+```sh
+godot --headless --path engine -s res://tests/run_tests.gd
+```
 
 ## License
 
