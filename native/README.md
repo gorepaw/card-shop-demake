@@ -1,7 +1,7 @@
 # native/: OcgDuel GDExtension
 
-Wraps [edo9300/ygopro-core](https://github.com/edo9300/ygopro-core) (pinned at
-`v9.1` in `extern/ygopro-core`) as a Godot class, `OcgDuel`. The core is a
+Wraps [edo9300/ygopro-core](https://github.com/edo9300/ygopro-core) (pinned in
+`extern/ygopro-core`) as a Godot class, `OcgDuel`. The core is a
 submodule, not a fork: upgrade it by moving the pin.
 
 Status: **builds and runs** (Windows, MSVC from Visual Studio 2022). The
@@ -30,12 +30,14 @@ restart the editor) so Godot registers the extension.
 
 | submodule | pin | license |
 |---|---|---|
-| extern/ygopro-core | v9.1 | AGPL-3.0-or-later |
+| extern/ygopro-core | e7f3e9b (master, 2026-11-21; API 11.0) | AGPL-3.0-or-later |
 | extern/godot-cpp | godot-4.5-stable (forward-compatible with 4.8) | MIT |
-| extern/lua | v5.4.7 | MIT |
+| extern/lua | 6e22fed (5.4.8, the commit the core pins) | MIT |
 
 ## Not in this repo
 
-Card scripts (Lua, one per card) and card databases are fetched or built
-locally by `tools/importer` and loaded through the script/card reader
-callbacks at runtime. They are never committed.
+Card effect scripts (Lua, one per card; Project Ignis CardScripts, AGPL-3.0)
+are fetched locally into the gitignored `card-scripts/` by
+`python tools/scripts/fetch_card_scripts.py`, pinned to a commit tested
+with the core pin above. Move both pins together. They're never committed.
+The core runs scripts without unsafe libraries (no io, dofile, loadfile).

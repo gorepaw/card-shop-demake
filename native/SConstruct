@@ -14,6 +14,8 @@ CORE = "#../extern/ygopro-core"
 LUA = "#../extern/lua"
 
 env.Append(CPPPATH=["src", CORE, LUA])
+if env.get("is_msvc", False):
+    env.Append(CPPDEFINES=["NOMINMAX"])
 # Matches ygopro-core's own build. Lua is compiled as C++ (below) so Lua errors
 # unwind with C++ exceptions, which the core relies on.
 env.Append(CPPDEFINES=["LUA_COMPAT_5_2"])
@@ -22,8 +24,10 @@ if env["platform"] == "linux":
 elif env["platform"] == "macos":
     env.Append(CPPDEFINES=["LUA_USE_MACOSX"])
 
-# Lua: everything except the standalone interpreter/compiler/test/amalgam files.
-lua_skip = {"lua.c", "luac.c", "onelua.c", "ltests.c"}
+# Lua: the same file set ygopro-core builds (its lua/premake5.lua): no
+# interpreter/compiler/tests, and none of the libraries the core never opens.
+lua_skip = {"lua.c", "luac.c", "onelua.c", "ltests.c", "lbitlib.c", "lcorolib.c", "ldblib.c",
+            "linit.c", "loadlib.c", "loslib.c", "lutf8lib.c"}
 lua_sources = sorted(
     f for f in Glob(LUA + "/*.c", strings=True) if os.path.basename(f) not in lua_skip
 )

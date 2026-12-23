@@ -66,7 +66,7 @@ void OcgDuel::_read_card(void *payload, uint32_t code, OCG_CardData *data) {
 	data->type = (uint32_t)(int64_t)d.get("type", 0);
 	data->level = (uint32_t)(int64_t)d.get("level", 0);
 	data->attribute = (uint32_t)(int64_t)d.get("attribute", 0);
-	data->race = (uint32_t)(int64_t)d.get("race", 0);
+	data->race = (uint64_t)(int64_t)d.get("race", 0);
 	data->attack = (int32_t)(int64_t)d.get("attack", 0);
 	data->defense = (int32_t)(int64_t)d.get("defense", 0);
 	data->lscale = (uint32_t)(int64_t)d.get("lscale", 0);
@@ -119,7 +119,16 @@ int OcgDuel::create(int64_t seed, int64_t flags, int lp, int hand, int draw) {
 	destroy();
 	OCG_DuelOptions opts;
 	std::memset(&opts, 0, sizeof(opts));
-	opts.seed = (uint32_t)seed;
+	// The core seeds a xoshiro256 generator with four words; derive them
+	// from the one seed with splitmix64 so equal seeds replay equal duels.
+	uint64_t x = (uint64_t)seed;
+	for (int i = 0; i < 4; i++) {
+		x += 0x9E3779B97F4A7C15ull;
+		uint64_t z = x;
+		z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9ull;
+		z = (z ^ (z >> 27)) * 0x94D049BB133111EBull;
+		opts.seed[i] = z ^ (z >> 31);
+	}
 	opts.flags = (uint64_t)flags;
 	opts.team1 = { (uint32_t)lp, (uint32_t)hand, (uint32_t)draw };
 	opts.team2 = { (uint32_t)lp, (uint32_t)hand, (uint32_t)draw };
@@ -131,7 +140,8 @@ int OcgDuel::create(int64_t seed, int64_t flags, int lp, int hand, int draw) {
 	opts.payload3 = this;
 	opts.cardReaderDone = &OcgDuel::_read_card_done;
 	opts.payload4 = this;
-	int status = OCG_CreateDuel(&duel, opts);
+	opts.enableUnsafeLibraries = 0;   // scripts are third-party: no io, dofile, loadfile
+	int status = OCG_CreateDuel(&duel, &opts);
 	if (status != OCG_DUEL_CREATION_SUCCESS) {
 		duel = nullptr;
 	}
@@ -159,7 +169,7 @@ void OcgDuel::add_card(int team, int duelist, int64_t code, int controller, int6
 	info.loc = (uint32_t)location;
 	info.seq = (uint32_t)sequence;
 	info.pos = (uint32_t)position;
-	OCG_DuelNewCard(duel, info);
+	OCG_DuelNewCard(duel, &info);
 }
 
 void OcgDuel::start() {
@@ -218,14 +228,16 @@ static OCG_QueryInfo _info(int64_t flags, int controller, int64_t location, int6
 PackedByteArray OcgDuel::query(int64_t flags, int controller, int64_t location, int64_t sequence, int64_t overlay_sequence) {
 	ERR_FAIL_NULL_V(duel, PackedByteArray());
 	uint32_t len = 0;
-	void *buf = OCG_DuelQuery(duel, &len, _info(flags, controller, location, sequence, overlay_sequence));
+	OCG_QueryInfo info = _info(flags, controller, location, sequence, overlay_sequence);
+	void *buf = OCG_DuelQuery(duel, &len, &info);
 	return _bytes(buf, len);
 }
 
 PackedByteArray OcgDuel::query_location(int64_t flags, int controller, int64_t location) {
 	ERR_FAIL_NULL_V(duel, PackedByteArray());
 	uint32_t len = 0;
-	void *buf = OCG_DuelQueryLocation(duel, &len, _info(flags, controller, location, 0, 0));
+	OCG_QueryInfo info = _info(flags, controller, location, 0, 0);
+	void *buf = OCG_DuelQueryLocation(duel, &len, &info);
 	return _bytes(buf, len);
 }
 
