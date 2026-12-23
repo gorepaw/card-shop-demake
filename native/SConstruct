@@ -32,21 +32,25 @@ if lua_env.get("is_msvc", False):
     lua_env.Append(CCFLAGS=["/TP", "/EHsc"])   # C++ flags don't reach .c files
 else:
     lua_env.Append(CCFLAGS=["-x", "c++"])
-lua_objs = [lua_env.SharedObject(f) for f in lua_sources]
+# Objects go to native/build/ so the pinned submodules stay untouched.
+def objname(kind, src):
+    return "#build/{}/{}".format(kind, os.path.splitext(os.path.basename(str(src)))[0])
 
-core_sources = Glob(CORE + "/*.cpp")
+
+lua_objs = [lua_env.SharedObject(objname("lua", f), f) for f in lua_sources]
+core_objs = [env.SharedObject(objname("core", f), f) for f in Glob(CORE + "/*.cpp")]
 plugin_sources = Glob("src/*.cpp")
 
 suffix = env["suffix"]
 if env["platform"] == "macos":
     library = env.SharedLibrary(
         "#../engine/bin/libocgcore.macos.{}.framework/libocgcore.macos.{}".format(env["target"], env["target"]),
-        source=plugin_sources + core_sources + lua_objs,
+        source=plugin_sources + core_objs + lua_objs,
     )
 else:
     library = env.SharedLibrary(
         "#../engine/bin/libocgcore{}{}".format(suffix, env["SHLIBSUFFIX"]),
-        source=plugin_sources + core_sources + lua_objs,
+        source=plugin_sources + core_objs + lua_objs,
     )
 
 gdext = env.Command("#../engine/bin/ocgcore.gdextension", "ocgcore.gdextension", Copy("$TARGET", "$SOURCE"))
