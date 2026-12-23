@@ -282,7 +282,8 @@ func _start_day() -> void:
 	info_panel.hide()
 	minute = float(START_MIN)
 	spawn_minutes.clear()
-	var mult := Growth.visitor_multiplier(Game.state) * Events.release_multiplier(Packs, Game.state.date())
+	var mult := Growth.visitor_multiplier(Game.state) * Events.release_multiplier(Packs, Game.state.date()) \
+		* Economy.era_multiplier(Game.state.date())
 	for n in Economy.visitors_for_day(Game.state.reputation, Game.rng, mult):
 		spawn_minutes.append(Game.rng.randf_range(OPEN_MIN, LAST_SPAWN_MIN))
 	spawn_minutes.sort()
@@ -385,7 +386,7 @@ func _end_day() -> void:
 		"Sold %d packs, %d singles   Bought %d cards" % [s["packs_sold"], s["singles_sold"], s["cards_bought"]],
 		"Revenue         %s" % GameDate.money(s["revenue"]),
 		"Spent           %s  (rent %s, wages %s)" % [GameDate.money(s["spent"]),
-			GameDate.money(Game.state.daily_rent), GameDate.money(s["wages"])],
+			GameDate.money(s["rent"]), GameDate.money(s["wages"])],
 		"Walked out: empty %d  pricey %d  line %d" % [s["left_empty"], s["left_pricey"], s["left_waiting"]],
 		"Cash            %s" % GameDate.money(s["cash_end"]),
 	])
@@ -1169,7 +1170,11 @@ func _on_chosen(i: int) -> void:
 			var avail := Distributor.available(Packs, Game.state.date())
 			if i < avail.size():
 				var b: Dictionary = Packs.boosters[avail[i]]
-				say(("Ordered a box of %s." % b["name"]) if Game.state.order_box(avail[i], b) else "Not enough cash.")
+				var credit := Game.state.on_credit() and Distributor.box_cost(b) > Game.state.cash
+				if Game.state.order_box(avail[i], b):
+					say(("The distributor fronted you a box of %s." if credit else "Ordered a box of %s.") % b["name"])
+				else:
+					say("Not enough cash.")
 			_menu_order(true)
 		"open":
 			_open_pack(_list_keys[i])

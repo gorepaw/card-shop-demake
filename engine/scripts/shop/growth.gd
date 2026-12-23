@@ -7,8 +7,8 @@ extends RefCounted
 ## one-off purchases that take effect immediately.
 
 const STAFF := {
-	"clerk": {"name": "Clerk", "wage": 3000, "desc": "rings up the line"},
-	"stocker": {"name": "Stocker", "wage": 2000, "desc": "refills shelves"},
+	"clerk": {"name": "Clerk", "wage": 2000, "desc": "rings up the line"},
+	"stocker": {"name": "Stocker", "wage": 1500, "desc": "refills shelves"},
 }
 const STAFF_ORDER := ["clerk", "stocker"]
 

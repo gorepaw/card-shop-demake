@@ -55,14 +55,14 @@ func reset_today() -> void:
 	today = {
 		"visitors": 0, "packs_sold": 0, "revenue": 0, "spent": 0,
 		"left_empty": 0, "left_pricey": 0, "left_browsing": 0, "left_waiting": 0, "best_pull": "",
-		"singles_sold": 0, "cards_bought": 0, "wages": 0, "regulars": [],
+		"singles_sold": 0, "cards_bought": 0, "wages": 0, "rent": 0, "regulars": [],
 	}
 
 
 ## Buys one wholesale box/case of a product. Returns false if cash is short.
 func order_box(product_uid: String, product: Dictionary) -> bool:
 	var cost := Distributor.box_cost(product)
-	if cost > cash:
+	if cost > cash and not on_credit():
 		return false
 	cash -= cost
 	today["spent"] += cost
@@ -120,6 +120,17 @@ func record_buy(cost: int, cards: int) -> void:
 	today["cards_bought"] += cards
 
 
+## Cozy safety net: with no sealed stock anywhere and no cash for a box, the
+## distributor ships one box on credit.
+func on_credit() -> bool:
+	if difficulty != "cozy" or not inventory.sealed.is_empty():
+		return false
+	for s in shelves:
+		if int(s["count"]) > 0:
+			return false
+	return true
+
+
 func is_bankrupt() -> bool:
 	return difficulty == "hard" and cash < 0
 
@@ -127,8 +138,10 @@ func is_bankrupt() -> bool:
 ## Closes the day: pays rent and wages, updates reputation, archives stats.
 func close_day() -> Dictionary:
 	var wages := Growth.wages(self)
-	cash -= daily_rent + wages
-	today["spent"] += daily_rent + wages
+	var rent := 0 if difficulty == "cozy" and cash < 0 else daily_rent   # cozy: the landlord waits
+	cash -= rent + wages
+	today["spent"] += rent + wages
+	today["rent"] = rent
 	today["wages"] = wages
 	var unhappy: int = int(today["left_empty"]) + int(today["left_pricey"]) + int(today["left_waiting"])
 	var happy: int = int(today["visitors"]) - unhappy - int(today["left_browsing"])

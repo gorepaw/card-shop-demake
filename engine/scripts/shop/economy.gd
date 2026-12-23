@@ -19,7 +19,18 @@ static func buy_chance(price: int, msrp: int) -> float:
 
 
 static func visitors_for_day(reputation: float, rng: RandomNumberGenerator, multiplier := 1.0) -> int:
-	return roundi((6 + int(reputation / 6.0) + rng.randi_range(-2, 2)) * multiplier)
+	return roundi((7 + int(reputation / 5.0) + rng.randi_range(-2, 2)) * multiplier)
+
+
+const BOOM_START := "2002-03-01"
+const BOOM_DAYS := 730               # the card boom builds for two years
+const BOOM_PEAK := 1.5
+
+
+## Foot traffic grows with the era's card boom: x1.0 at launch to x1.5 by 2004.
+static func era_multiplier(date: String) -> float:
+	var t := clampf(float(GameDate.days_between(BOOM_START, date)) / BOOM_DAYS, 0.0, 1.0)
+	return 1.0 + (BOOM_PEAK - 1.0) * t
 
 
 ## What one customer does at the shelves. Mutates nothing.
@@ -40,8 +51,12 @@ static func decide(state: ShopState, boosters: Dictionary, rng: RandomNumberGene
 	var price: int = shelf["price"]
 	var product: Dictionary = boosters[product_of(shelf)]
 	var msrp: int = int(product.get("msrp", price))
-	if rng.randf() >= buy_chance(price, msrp) * float(product.get("demand", 1.0)):
-		return {"action": "leave", "reason": "pricey" if price > msrp else "browsing", "shelf": i}
+	var demand := float(product.get("demand", 1.0))
+	var r := rng.randf()
+	if r >= buy_chance(price, msrp) * demand:
+		# "pricey" only for the ones who'd have bought at MSRP
+		var pricey := r < buy_chance(msrp, msrp) * demand
+		return {"action": "leave", "reason": "pricey" if pricey else "browsing", "shelf": i}
 
 	var budget := rng.randi_range(300, 4000)   # cents
 	var qty := 1
@@ -66,7 +81,7 @@ static func best_rarity(pulls: Array) -> Dictionary:
 ## Runs a whole open-hours day without visuals. Used by tests and future
 ## "skip day". Returns the closed-day summary.
 static func simulate_day(state: ShopState, boosters: Dictionary, rng: RandomNumberGenerator) -> Dictionary:
-	for n in visitors_for_day(state.reputation, rng, Growth.visitor_multiplier(state)):
+	for n in visitors_for_day(state.reputation, rng, Growth.visitor_multiplier(state) * era_multiplier(state.date())):
 		state.today["visitors"] += 1
 		var d := decide(state, boosters, rng)
 		if d["action"] == "buy":
@@ -120,8 +135,11 @@ static func decide_single(state: ShopState, catalog: Node, rng: RandomNumberGene
 	var value := state.market.single_price(catalog, pick, date, Banlists.market_limit(catalog, card_key, date))
 	var asking := value * state.singles_markup / 100
 	var willing := int(value * rng.randf_range(0.8, 1.35))
-	if asking > willing or asking > rng.randi_range(300, 8000):
-		return {"action": "leave", "reason": "pricey" if asking > value else "browsing"}
+	var budget := rng.randi_range(300, 8000)
+	if asking > willing or asking > budget:
+		# "pricey" only if they'd have paid market value
+		var pricey := value <= willing and value <= budget
+		return {"action": "leave", "reason": "pricey" if pricey else "browsing"}
 	return {"action": "buy", "single": pick, "price": asking}
 
 

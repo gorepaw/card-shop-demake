@@ -12,10 +12,10 @@ func run(t) -> void:
 	st.cash = 100000
 	t.check("buy sign", Growth.buy(st, "sign") and is_equal_approx(Growth.visitor_multiplier(st), 1.15))
 	Growth.toggle_staff(st, "clerk"); Growth.toggle_staff(st, "stocker")
-	t.check("wages", Growth.wages(st) == 5000)
+	t.check("wages", Growth.wages(st) == 3500)
 	var before := st.cash
 	var sum := st.close_day()
-	t.check("close pays rent+wages", st.cash == before - 2500 - 5000 and sum["wages"] == 5000)
+	t.check("close pays rent+wages", st.cash == before - 2500 - 3500 and sum["wages"] == 3500)
 	Growth.toggle_staff(st, "stocker")
 	t.check("fire", Array(st.staff) == ["clerk"])
 	# stocker restock
@@ -40,3 +40,15 @@ func run(t) -> void:
 		a += Economy.visitors_for_day(50.0, rng)
 		b += Economy.visitors_for_day(50.0, rng, 1.15)
 	t.check("sign helps", b > a)
+
+	# cozy safety net
+	var broke := ShopState.new()
+	broke.cash = -500
+	broke.close_day()
+	t.check("cozy: no rent in the red", broke.cash == -500)
+	t.check("cozy: credit when out of stock", broke.on_credit())
+	broke.difficulty = "hard"
+	t.check("hard: no credit", not broke.on_credit())
+	broke.close_day()
+	t.check("hard: rent always due", broke.cash == -3000)
+	t.check("era boom", is_equal_approx(Economy.era_multiplier("2002-03-01"), 1.0) and is_equal_approx(Economy.era_multiplier("2005-01-01"), 1.5))
