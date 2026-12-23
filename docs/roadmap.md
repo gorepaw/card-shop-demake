@@ -67,7 +67,9 @@ Done:
 - Duel UI graphics from the player's EDS dump: both importers extract the
   field, card backs and frames, cursor, digits, phase letters and icons into
   the local pack's ui/; the field view switches to the EDS layout when they
-  are present (`scripts/duel/duel_skin.gd`), drawn look otherwise.
+  are present (`scripts/duel/duel_skin.gd`), drawn look otherwise. A face-up
+  field spell shows its own terrain; attacks show sword and shield markers;
+  a wait sign shows during the rival's turn.
 - Protocol layer (`ocg*.gd`): every message and prompt decoded, every
   response built, board snapshots with hidden information masked; soaked
   over hundreds of random duels with no rejected answers.
@@ -88,9 +90,7 @@ Done:
 
 Next:
 - Signature decks for the story cast (needs the cast, see for-review)
-- Duel screen: use the dump's field terrain per field spell (ui.json
-  "terrain_for"), command icons, battle markers and A/B/YES/NO prompts
-  (all extracted, not yet drawn)
+- Duel screen: the dump's command icons and YES/NO prompts in menus
 
 ## M4: Shop meets duels
 - Tournament nights, customer challenges, trade-ins, a singles market

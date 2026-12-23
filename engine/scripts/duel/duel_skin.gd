@@ -8,6 +8,7 @@ extends RefCounted
 static var _loaded := false
 static var _tex: Dictionary = {}       # name -> Texture2D
 static var _meta: Dictionary = {}      # name -> manifest entry
+static var _data: Dictionary = {}      # non-image manifest entries (e.g. terrain_for)
 
 
 ## Drop the cache, e.g. after the in-game importer adds a pack.
@@ -15,6 +16,7 @@ static func reset() -> void:
 	_loaded = false
 	_tex.clear()
 	_meta.clear()
+	_data.clear()
 
 
 static func has(name: String) -> bool:
@@ -30,6 +32,20 @@ static func tex(name: String) -> Texture2D:
 static func meta(name: String) -> Dictionary:
 	_ensure()
 	return _meta.get(name, {})
+
+
+## A non-image manifest entry, e.g. "terrain_for" ({passcode: terrain index}).
+static func data(key: String) -> Variant:
+	_ensure()
+	return _data.get(key)
+
+
+## The 32x32 terrain a field spell shows, or null.
+static func terrain_for(card_key: String) -> Texture2D:
+	var table = data("terrain_for")
+	if not table is Dictionary or not table.has(card_key):
+		return null
+	return tex("terrain_%d" % int(table[card_key]))
 
 
 ## Folders to look in, best first: packs in priority order.
@@ -63,6 +79,9 @@ static func load_dir(dir: String) -> int:
 	for name in manifest:
 		var png := dir.path_join("%s.png" % name)
 		if not FileAccess.file_exists(png):
+			var entry = manifest[name]
+			if not (entry is Dictionary and entry.has("w")):
+				_data[name] = entry
 			continue
 		var img := Image.load_from_file(png)
 		if img == null or img.is_empty():
@@ -71,6 +90,16 @@ static func load_dir(dir: String) -> int:
 		_meta[name] = manifest[name] if manifest[name] is Dictionary else {}
 	_loaded = true
 	return _tex.size()
+
+
+## An animation frame: name, name_1, name_2... cycling every `ms`.
+static func frame(name: String, ms := 150) -> Texture2D:
+	var frames := [tex(name)]
+	var i := 1
+	while has("%s_%d" % [name, i]):
+		frames.append(tex("%s_%d" % [name, i]))
+		i += 1
+	return frames[int(Time.get_ticks_msec() / ms) % frames.size()]
 
 
 ## Draw a number with the "digits" strip (glyphs 0-9 left to right). Returns

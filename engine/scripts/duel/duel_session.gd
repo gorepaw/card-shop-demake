@@ -212,6 +212,13 @@ func _who(p: int) -> String:
 	return "You" if p == HUMAN else names[1].capitalize()
 
 
+## A loc tagged with what happened there: "use", "attack" or "target".
+static func _mark(loc: Dictionary, kind: String) -> Dictionary:
+	var out := loc.duplicate()
+	out["mark"] = kind
+	return out
+
+
 func _note(m: Dictionary) -> void:
 	match int(m["type"]):
 		Ocg.MSG_HINT:
@@ -231,18 +238,18 @@ func _note(m: Dictionary) -> void:
 			var how: String = {Ocg.MSG_SUMMONING: "summons", Ocg.MSG_SPSUMMONING: "special summons",
 				Ocg.MSG_FLIPSUMMONING: "flip summons"}[int(m["type"])]
 			events.append("%s %s %s." % [_who(int(m["card"]["controller"])), how, card_name(int(m["code"]))])
-			marks.append(m["card"])
+			marks.append(_mark(m["card"], "use"))
 		Ocg.MSG_SET:
 			events.append("%s sets a card." % _who(int(m["card"]["controller"])))
 		Ocg.MSG_CHAINING:
 			events.append("%s activates %s." % [_who(int(m["card"]["controller"])), card_name(int(m["code"]))])
-			marks.append(m["card"])
+			marks.append(_mark(m["card"], "use"))
 		Ocg.MSG_ATTACK:
 			var a: Dictionary = m["attacker"]
 			var who := _who(int(a["controller"]))
-			marks.append(a)
+			marks.append(_mark(a, "attack"))
 			if m.get("target") != null:
-				marks.append(m["target"])
+				marks.append(_mark(m["target"], "target"))
 			if m.get("target") == null:
 				events.append("%s attacks directly." % who)
 			else:

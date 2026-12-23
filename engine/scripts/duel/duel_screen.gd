@@ -78,8 +78,9 @@ func _advance() -> void:
 		var lines := session.take_events()
 		var keys := {}
 		for loc in session.take_marks():
-			keys[_key(loc)] = true
+			keys[_key(loc)] = loc.get("mark", "use")
 		field.flash = keys
+		field.thinking = session.active != DuelSession.HUMAN
 		field.update_state(session.field_state())
 		if not lines.is_empty():
 			message.emit(" ".join(lines.slice(-2)))
@@ -98,6 +99,7 @@ func _advance() -> void:
 		if not lines.is_empty() and is_inside_tree():
 			await get_tree().create_timer(EVENT_PAUSE * mini(lines.size(), 3), true).timeout
 	field.flash = {}
+	field.thinking = false
 	_busy = false
 	_ask()
 

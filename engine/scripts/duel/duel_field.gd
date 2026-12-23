@@ -49,8 +49,10 @@ var duel_mode := false
 ## (see loc_key), and the ones already picked.
 var selectable := {}
 var chosen := {}
-## Spots to flash briefly (what the rival just used): loc key -> true.
+## Spots to flash briefly: loc key -> "use", "attack" or "target".
 var flash := {}
+## The rival is taking its turn (shows a wait sign if the skin has one).
+var thinking := false
 var _rows := ["opp_spells", "opp_monsters", "monsters", "spells", "hand"]
 var _row := 2
 var _col := 0
@@ -266,7 +268,12 @@ func _draw_selection(rect_for: Callable) -> void:
 			var k := _key_at(row, col)
 			if flash.has(k):
 				var fr: Rect2 = rect_for.call(row, col)
-				draw_rect(fr.grow(2), Color(1, 1, 1, 0.9 if int(Time.get_ticks_msec() / 120) % 2 == 0 else 0.3), false, 2.0)
+				var marker: String = {"attack": "marker_sword", "target": "marker_shield"}.get(str(flash[k]), "")
+				if marker != "" and DuelSkin.has(marker):
+					var mt := DuelSkin.frame(marker)
+					draw_texture(mt, fr.get_center() - mt.get_size() / 2.0)
+				else:
+					draw_rect(fr.grow(2), Color(1, 1, 1, 0.9 if int(Time.get_ticks_msec() / 120) % 2 == 0 else 0.3), false, 2.0)
 			if not selectable.has(k):
 				continue
 			var r: Rect2 = rect_for.call(row, col)
@@ -277,7 +284,7 @@ func _draw_selection(rect_for: Callable) -> void:
 
 
 func _process(_delta: float) -> void:
-	if (not selectable.is_empty() or not flash.is_empty()) and visible:
+	if (not selectable.is_empty() or not flash.is_empty() or thinking) and visible:
 		queue_redraw()
 
 
@@ -387,7 +394,17 @@ func _eds_hand_pos(i: int, n: int) -> Vector2:
 
 func _draw_eds() -> void:
 	draw_rect(Rect2(Vector2.ZERO, size), Color("101820"))
-	draw_texture(DuelSkin.tex("field"), EDS_FIELD)
+	var terrain := _active_terrain()
+	if terrain and DuelSkin.has("field_overlay"):
+		# the field spell's terrain repeats under the zone overlay
+		var ts := terrain.get_size()
+		for ty in range(0, 176, int(ts.y)):
+			for tx in range(0, 240, int(ts.x)):
+				var part := Vector2(minf(ts.x, 240 - tx), minf(ts.y, 176 - ty))
+				draw_texture_rect_region(terrain, Rect2(EDS_FIELD + Vector2(tx, ty), part), Rect2(Vector2.ZERO, part))
+		draw_texture(DuelSkin.tex("field_overlay"), EDS_FIELD)
+	else:
+		draw_texture(DuelSkin.tex("field"), EDS_FIELD)
 	if state.is_empty():
 		return
 	var me: Dictionary = state["players"][0]
@@ -428,6 +445,22 @@ func _draw_eds() -> void:
 	_draw_chain(Vector2(6, 176), 22)
 	_eds_cursor()
 	_eds_panel(me, opp)
+	if thinking and DuelSkin.has("wait"):
+		var w := DuelSkin.frame("wait", 400)
+		draw_texture(w, Vector2(EDS_FIELD.x + 120 - w.get_width() / 2.0, 174))
+
+
+## The terrain of a face-up field spell (yours first), if the skin maps it.
+func _active_terrain() -> Texture2D:
+	if state.is_empty():
+		return null
+	for p in state["players"]:
+		var f = p.get("field")
+		if f != null and f.get("face_up", false):
+			var t := DuelSkin.terrain_for(str(f.get("card", {}).get("key", "")))
+			if t:
+				return t
+	return null
 
 
 func _eds_card(pos: Vector2, card: Dictionary, face_up: bool, defense: bool) -> void:
