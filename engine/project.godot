@@ -24,6 +24,10 @@ window/size/window_height_override=648
 window/stretch/mode="viewport"
 window/stretch/scale_mode="integer"
 
+[editor_plugins]
+
+enabled=PackedStringArray("res://addons/pack_bundler/plugin.cfg")
+
 [gui]
 
 theme/default_font_antialiasing=0
