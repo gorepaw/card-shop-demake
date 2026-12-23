@@ -20,7 +20,7 @@ packs/local/     (gitignored) packs built by the importer on your machine
 tools/importer/  builds local packs from your own ROM dumps
 tools/data/      maintainer tool for the packs/sets snapshot
 tools/art/       generator for the placeholder art (CC0)
-native/          GDExtension wrapping the duel rules engine (stub)
+native/          GDExtension wrapping the duel rules engine
 extern/          pinned submodules: ygopro-core (rules), godot-cpp, lua
 docs/            pack format, roadmap
 ```
@@ -51,7 +51,11 @@ fast forward, hold A while changing prices for bigger steps. Gamepads work too.
 - Locals and sealed nights, staff (clerk, stocker), renovations.
 - Named regulars (placeholder cast) with loyalty and wishlists.
 - Deck building from the shop's own cards, legal by the banlist of the day.
-- Duels are next (rules engine wrapper, see `native/`).
+- Duels on a full field (Goat-format rules): practice at the play table,
+  challenge customers, or play in your own locals and sealed nights.
+  Opponents play by tier, from kids who misplay to sharp competitors.
+- With an imported dump, the duel screen uses that game's field, card
+  frames, cursor and icons.
 
 ### Using your own game data (optional)
 
@@ -68,6 +72,20 @@ python tools/importer/importer.py build path/to/your/roms
 
 `scan` identifies supported dumps by header and hash; `build` extracts card
 data and art. Packs built from dumps are never committed or distributed.
+
+### Duels from a checkout
+
+Release builds include everything duels need. From a checkout, build the
+rules engine extension (see `native/README.md`) and fetch the card scripts
+and engine data locally (they're third-party and never committed):
+
+```sh
+git clone --depth 1 https://github.com/ProjectIgnis/BabelCDB card-data
+python tools/scripts/fetch_card_scripts.py
+python -I tools/scripts/build_engine_data.py
+```
+
+Without them the play table shows a board preview instead.
 
 ### Tests
 
