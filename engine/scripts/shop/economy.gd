@@ -8,6 +8,7 @@ const RARITY_RANK := {
 	"parallel": 3, "ultra": 4, "gold": 4, "secret": 5, "ultimate": 5, "ghost": 6,
 }
 const HIT_RANK := 3   # super rare or better gets a reaction
+const META_DEMAND := 2.5   # singles shoppers' extra interest in the local meta deck's cards
 
 
 ## Chance a customer buys at this price: 100% at 0.7x MSRP, 70% at MSRP,
@@ -116,12 +117,16 @@ static func decide_single(state: ShopState, catalog: Node, rng: RandomNumberGene
 	if keys.is_empty():
 		return {"action": "leave", "reason": "empty"}
 	var date := state.date()
-	# Weighted by playability: people come in looking for good cards.
+	# Weighted by playability: people come in looking for good cards, most
+	# of all for the deck that's winning locally.
+	var local_meta: String = state.meta.get("local", "")
 	var weights: Array[float] = []
 	var total := 0.0
 	for k in keys:
 		var s := Inventory.parse_single(k)
 		var w := 1.0 + 2.0 * Market.playability(catalog.cards.get(s["card"], {}), Banlists.market_limit(catalog, s["card"], date))
+		if local_meta != "" and Archetypes.fits(local_meta, catalog.cards.get(s["card"], {})):
+			w *= META_DEMAND
 		weights.append(w)
 		total += w
 	var roll := rng.randf() * total

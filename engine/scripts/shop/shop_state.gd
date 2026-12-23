@@ -25,6 +25,7 @@ var event_tonight := {}                    # {"kind": "locals"|"sealed", "fee", 
 var event_fee := 500                       # last locals entry fee, remembered
 var regulars := {}                         # regular id -> {"loyalty", "visits", "wish"}
 var preorders := {}                        # product uid -> boxes paid for, delivered on release
+var meta := {"local": "", "national": ""}  # winning archetypes: last locals, last nationals
 var today := {}
 var history: Array = []
 
@@ -198,7 +199,7 @@ func to_dict() -> Dictionary:
 		"inventory": inventory.to_dict(), "shelves": shelves, "history": history,
 		"market": market.to_dict(), "singles_markup": singles_markup,
 		"staff": staff, "upgrades": upgrades, "event_tonight": event_tonight, "event_fee": event_fee,
-		"regulars": regulars, "preorders": preorders,
+		"regulars": regulars, "preorders": preorders, "meta": meta,
 	}
 
 
@@ -224,6 +225,8 @@ static func from_dict(d: Dictionary) -> ShopState:
 	var pre: Dictionary = d.get("preorders", {})
 	for uid in pre:
 		s.preorders[uid] = int(pre[uid])
+	var m: Dictionary = d.get("meta", {})
+	s.meta = {"local": str(m.get("local", "")), "national": str(m.get("national", ""))}
 	var regs: Dictionary = d.get("regulars", {})
 	for id in regs:
 		s.regulars[id] = {"loyalty": float(regs[id].get("loyalty", 30.0)), "visits": int(regs[id].get("visits", 0)),

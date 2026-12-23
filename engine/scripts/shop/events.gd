@@ -4,11 +4,13 @@ extends RefCounted
 ##
 ## Tonight's event is picked at the terminal and runs at close:
 ##   locals  entry fee (adjustable), one backroom pack per PRIZE_EVERY players
-##           as prize support; the winning deck's cards get a small bump
+##           as prize support; the winning archetype becomes the local meta
+##           (singles demand, copycat decks) and its best cards get a bump
 ##   sealed  each player buys SEALED_PACKS packs of one product at MSRP
 ## Release week: a set's first week brings extra visitors.
 ## Nationals: at each month's end the "national" winning deck's cards spike
-## and last month's hot cards cool off.
+## and last month's hot cards cool off. Half the time the local scene copies
+## the national winner.
 
 const SEATS := 8
 const TABLE_SEATS := 8                 # extra seats with the "tables" upgrade
@@ -99,7 +101,9 @@ static func meta_picks(catalog: Node, date: String, n: int, rng: RandomNumberGen
 
 
 ## Runs tonight's event. Mutates cash, stock, reputation and market.
-## Returns {"kind", "players", "revenue", "prizes", "short_prizes", "rep"}.
+## Returns {"kind", "players", "revenue", "prizes", "short_prizes", "rep",
+## "meta"} ("meta": the winning archetype, locals only). With
+## event["player_first"] the shop owner took first: no archetype wins.
 static func run(state: ShopState, catalog: Node, event: Dictionary, rng: RandomNumberGenerator) -> Dictionary:
 	var kind: String = event.get("kind", "")
 	var fee := int(event.get("fee", FEE_DEFAULT))
@@ -130,8 +134,14 @@ static func run(state: ShopState, catalog: Node, event: Dictionary, rng: RandomN
 		for id in Regulars.ids():
 			if Regulars.CAST[id]["tier"] in ["competitive", "kid"]:
 				Regulars.adjust(state, id, 2.0)
-		for card_key in meta_picks(catalog, state.date(), 3 if players >= 4 else 0, rng):
-			state.market.nudge(card_key, rng.randf_range(1.05, 1.15))
+		res["meta"] = "" if event.get("player_first", false) else locals_winner(state, catalog, players, rng)
+		if res["meta"] != "":
+			state.meta["local"] = res["meta"]
+			if players >= 4:
+				var best := Archetypes.best(catalog, res["meta"], state.date(), 6)
+				RandomAgent._shuffle(best, rng)
+				for card_key in best.slice(0, 3):
+					state.market.nudge(card_key, rng.randf_range(1.05, 1.15))
 	else:
 		return res
 	res["players"] = players
@@ -139,6 +149,21 @@ static func run(state: ShopState, catalog: Node, event: Dictionary, rng: RandomN
 	state.today["revenue"] += res["revenue"]
 	state.reputation = clampf(state.reputation + res["rep"], 0.0, 100.0)
 	return res
+
+
+## The archetype that takes tonight's locals: loyal regulars bring their
+## decks, the rest of the field is crowd decks (some copying the local meta).
+static func locals_winner(state: ShopState, catalog: Node, players: int, rng: RandomNumberGenerator) -> String:
+	var date := state.date()
+	var field := []
+	for id in Regulars.ids():
+		if field.size() < players and Regulars.CAST[id]["tier"] != "collector" and Regulars.is_loyal(state, id):
+			field.append({"archetype": Regulars.archetype(catalog, state, id), "tier": Regulars.CAST[id]["tier"]})
+	while field.size() < players:
+		var r := rng.randf()
+		field.append({"archetype": Archetypes.crowd(catalog, date, str(state.meta["local"]), rng),
+			"tier": "competitive" if r < 0.3 else ("kid" if r < 0.5 else "casual")})
+	return Archetypes.winner(catalog, date, field, rng)
 
 
 ## True on the last open day of an in-game month.
@@ -153,7 +178,21 @@ static func nationals(state: ShopState, catalog: Node, rng: RandomNumberGenerato
 	for k in state.market.trend.keys():
 		if state.market.trend[k] > 1.3:
 			state.market.nudge(k, 0.85)
-	var picks := meta_picks(catalog, state.date(), NATIONALS_PICKS, rng)
+	var date := state.date()
+	var field := Archetypes.viable(catalog, date).map(func(id): return {"archetype": id, "tier": "competitive"})
+	var arch := Archetypes.winner(catalog, date, field, rng)
+	state.meta["national"] = arch
+	if arch != "" and rng.randf() < 0.5:
+		state.meta["local"] = arch
+	# the winning list: the archetype's best cards plus the format's staples
+	var picks := []
+	if arch != "":
+		var best := Archetypes.best(catalog, arch, date, 8)
+		RandomAgent._shuffle(best, rng)
+		picks = best.slice(0, NATIONALS_PICKS / 2)
+	for k in meta_picks(catalog, date, NATIONALS_PICKS, rng):
+		if picks.size() < NATIONALS_PICKS and not k in picks:
+			picks.append(k)
 	for k in picks:
 		state.market.nudge(k, rng.randf_range(1.25, 1.6))
 	return picks

@@ -464,7 +464,7 @@ func _join_locals() -> void:
 	while opps.size() < LOCALS_ROUNDS:
 		var r := Game.rng.randf()
 		var tier := "competitive" if r < 0.3 else ("kid" if r < 0.5 else "casual")
-		var arch := Archetypes.random(Packs, Game.state.date(), Game.rng)
+		var arch := Archetypes.crowd(Packs, Game.state.date(), Game.state.meta["local"], Game.rng)
 		opps.append({"name": "Player %d" % (opps.size() + 1), "tier": tier, "regular": "", "archetype": arch,
 			"deck": DeckBuilder.build(Packs, Game.state.date(), tier, Game.rng, arch)})
 	_locals = {"round": 0, "wins": 0, "losses": 0, "opps": opps.slice(0, LOCALS_ROUNDS)}
@@ -499,7 +499,9 @@ func _finish_day() -> void:
 	var event_line := ""
 	var event_rep := 0.0
 	if not Game.state.event_tonight.is_empty():
-		var ev := Events.run(Game.state, Packs, Game.state.event_tonight, Game.rng)
+		var event: Dictionary = Game.state.event_tonight.duplicate()
+		event["player_first"] = not _locals.is_empty() and int(_locals["wins"]) == LOCALS_ROUNDS
+		var ev := Events.run(Game.state, Packs, event, Game.rng)
 		event_rep = ev["rep"]
 		event_line = _event_summary(ev)
 	if not _locals.is_empty():
@@ -513,7 +515,9 @@ func _finish_day() -> void:
 	var national_line := ""
 	if Events.is_month_end(Game.state):
 		var picks := Events.nationals(Game.state, Packs, Game.rng)
-		national_line = "Nationals: " + ", ".join(picks.slice(0, 3).map(func(k): return _card_name(k, 14))) + " up"
+		var arch: String = Game.state.meta["national"]
+		national_line = "Nationals: %s%s up" % ["%s deck won. " % Archetypes.label(arch) if arch != "" else "",
+			", ".join(picks.slice(0, 2).map(func(k): return _card_name(k, 14)))]
 	var s: Dictionary = Game.state.close_day()
 	var lines := PackedStringArray([
 		"CLOSED  %s" % GameDate.pretty(date), "",
@@ -809,7 +813,11 @@ func _can_challenge(c: Customer) -> bool:
 func _chat(c: Customer) -> void:
 	var id: String = c.plan.get("regular", "")
 	if id == "":
-		c.say(CROWD_LINES[Game.rng.randi_range(0, CROWD_LINES.size() - 1)], 2.0)
+		var meta: String = Game.state.meta["local"]
+		if meta != "" and Game.rng.randf() < 0.3:
+			say("Customer: \"Everyone's on %s decks since locals.\"" % Archetypes.label(meta))
+		else:
+			c.say(CROWD_LINES[Game.rng.randi_range(0, CROWD_LINES.size() - 1)], 2.0)
 		return
 	var name: String = Regulars.CAST[id]["name"]
 	var want := Regulars.wish(Game.state, Packs, id, Game.rng)
@@ -1059,6 +1067,8 @@ func _event_summary(ev: Dictionary) -> String:
 	var line := "Locals: %d players, fees %s, %d prize packs" % [ev["players"], GameDate.money(ev["revenue"]), ev["prizes"]]
 	if ev["short_prizes"] > 0:
 		line += " (%d short!)" % ev["short_prizes"]
+	if str(ev.get("meta", "")) != "":
+		line += "\nLocals winner: a %s deck" % Archetypes.label(ev["meta"])
 	return line
 
 
@@ -1411,7 +1421,7 @@ func _challenge(c: Customer) -> void:
 	else:
 		opponent["name"] = "Customer"
 		opponent["tier"] = "kid" if Game.rng.randf() < 0.4 else "casual"
-		opponent["archetype"] = Archetypes.random(Packs, Game.state.date(), Game.rng)
+		opponent["archetype"] = Archetypes.crowd(Packs, Game.state.date(), Game.state.meta["local"], Game.rng)
 		deck = DeckBuilder.build(Packs, Game.state.date(), opponent["tier"], Game.rng, opponent["archetype"])
 	_start_duel(DeckBuilder.from_inventory(Packs, Game.state.inventory.deck), deck, opponent)
 

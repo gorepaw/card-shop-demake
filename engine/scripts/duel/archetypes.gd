@@ -60,6 +60,12 @@ const ALL := {
 static var _cats := {}
 static var _cats_loaded := false
 static var _counts := {}            # "date|id" -> count
+static var _strength := {}          # "date|id" -> strength
+
+## How much a duelist's skill counts when picking a tournament winner.
+const SKILL := {"kid": 0.4, "casual": 1.0, "collector": 1.0, "competitive": 2.5, "rival": 3.0}
+## Chance a crowd duelist copies the local meta deck.
+const COPYCAT := 0.35
 
 
 static func ids() -> Array:
@@ -158,3 +164,43 @@ static func best(catalog: Node, id: String, date: String, n: int) -> Array:
 		power[k] = Events.power(catalog, k, date, restricted)
 	keys.sort_custom(func(a, b): return power[a] > power[b])
 	return keys.slice(0, n)
+
+
+## How strong the archetype's best cards are by `date` (sum of the top ten
+## cards' power).
+static func strength(catalog: Node, id: String, date: String) -> float:
+	var memo := "%s|%s" % [date, id]
+	if not _strength.has(memo):
+		var restricted := Banlists.ever_restricted(catalog)
+		var total := 0.0
+		for k in best(catalog, id, date, 10):
+			total += Events.power(catalog, k, date, restricted)
+		_strength[memo] = total
+	return _strength[memo]
+
+
+## Who takes a tournament: entrants are {archetype, tier}; odds follow skill
+## and the deck's strength. Returns the winning archetype ("" if none).
+static func winner(catalog: Node, date: String, entrants: Array, rng: RandomNumberGenerator) -> String:
+	var total := 0.0
+	var weights := []
+	for e in entrants:
+		var id: String = e.get("archetype", "")
+		var w := 0.0 if id == "" else float(SKILL.get(e.get("tier", "casual"), 1.0)) * strength(catalog, id, date)
+		weights.append(w)
+		total += w
+	if total <= 0.0:
+		return ""
+	var r := rng.randf() * total
+	for i in entrants.size():
+		r -= weights[i]
+		if r <= 0.0 and weights[i] > 0.0:
+			return entrants[i]["archetype"]
+	return ""
+
+
+## A crowd duelist's deck: sometimes a copy of the local meta, else random.
+static func crowd(catalog: Node, date: String, local_meta: String, rng: RandomNumberGenerator) -> String:
+	if local_meta != "" and rng.randf() < COPYCAT and count(catalog, local_meta, date) >= VIABLE_MIN:
+		return local_meta
+	return random(catalog, date, rng)

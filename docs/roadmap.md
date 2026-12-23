@@ -100,6 +100,15 @@ Done:
   YES/NO graphics; plain text when no UI has been imported.
 
 ## M4: Shop meets duels
-- Tournament nights, customer challenges, trade-ins, a singles market
-  driven by what wins
+Done so far:
+- A singles market driven by what wins: each locals night crowns an
+  archetype (loyal regulars' decks plus crowd decks, odds by skill and
+  deck strength). It becomes the local meta: singles shoppers want its
+  cards 2.5x as much, its best cards' prices rise, about a third of
+  crowd duelists copy it, and customers mention it. Monthly nationals
+  name a winning archetype too, and half the time the local scene copies it.
+  Taking first yourself means no archetype wins that night.
+
+Still to do:
+- Tournament nights, trade-ins: deepen (customer challenges are in)
 - Export pipeline: bundle packs/default next to the executable
