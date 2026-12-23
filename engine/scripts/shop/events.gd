@@ -7,6 +7,9 @@ extends RefCounted
 ##           as prize support; the winning archetype becomes the local meta
 ##           (singles demand, copycat decks) and its best cards get a bump
 ##   sealed  each player buys SEALED_PACKS packs of one product at MSRP
+##   release a launch night in a set's release week: players each buy
+##           RELEASE_PACKS packs of the new set at MSRP and open them on the
+##           spot; the set's chase cards get hyped
 ##   sanctioned  a bigger official tournament, once a month once the shop
 ##           has the reputation and the tables: fixed higher fee, a
 ##           sanctioning cost, more prize support, bigger reputation swings
@@ -26,6 +29,8 @@ const SEALED_PACKS := 6
 const RELEASE_VISITORS := 1.3
 const RELEASE_WINDOW := 7              # days a release stays "new"
 const NATIONALS_PICKS := 6
+const RELEASE_PACKS := 3
+const RELEASE_HYPE := 1.6              # interest multiplier for launch nights
 const SANCTION_REP := 65.0             # reputation needed to host
 const SANCTION_FEE := 1500             # per player
 const SANCTION_COST := 6000            # paid to the organizer each time
@@ -49,6 +54,8 @@ static func interest(state: ShopState, kind: String, fee: int, rng: RandomNumber
 		base *= clampf(1.4 - fee / 1000.0, 0.2, 1.4)
 	elif kind == "sanctioned":
 		base *= 1.8      # players travel for these; the fee doesn't put them off
+	elif kind == "release":
+		base *= RELEASE_HYPE
 	else:
 		base *= 0.7
 	return maxi(roundi(base), 0)
@@ -136,6 +143,19 @@ static func run(state: ShopState, catalog: Node, event: Dictionary, rng: RandomN
 		Inventory.take(state.inventory.sealed, key, players * SEALED_PACKS)
 		res["revenue"] = players * SEALED_PACKS * int(b.get("msrp", 399))
 		res["rep"] = 0.4 * players
+	elif kind == "release":
+		var key: String = event.get("product", "")
+		var uid: String = Inventory.split_sealed(key)[0]
+		var b: Dictionary = catalog.boosters.get(uid, {})
+		if key == "" or b.is_empty():
+			return res
+		players = mini(players, Inventory.count(state.inventory.sealed, key) / RELEASE_PACKS)
+		Inventory.take(state.inventory.sealed, key, players * RELEASE_PACKS)
+		res["revenue"] = players * RELEASE_PACKS * int(b.get("msrp", 399))
+		res["rep"] = minf(0.5 * players, 6.0)
+		if players >= 4:
+			for card_key in set_chase(catalog, uid, state.date(), 3):
+				state.market.nudge(card_key, rng.randf_range(1.1, 1.25))
 	elif TOURNEYS.has(kind):
 		var rules: Dictionary = TOURNEYS[kind]
 		res["revenue"] = players * fee
@@ -193,6 +213,38 @@ static func locals_winner(state: ShopState, catalog: Node, players: int, rng: Ra
 ## are competitive, a fifth kids, the rest casual.
 static func crowd_tier(roll: float, sharp := 0.3) -> String:
 	return "competitive" if roll < sharp else ("kid" if roll < sharp + 0.2 else "casual")
+
+
+## The backroom product for a launch night: a booster released within the
+## release window with packs for at least two players, newest first. "" if none.
+static func release_product(state: ShopState, catalog: Node) -> String:
+	var best := ""
+	var best_rel := ""
+	var since := GameDate.add_days(state.date(), -RELEASE_WINDOW)
+	for k in state.inventory.sealed:
+		var b: Dictionary = catalog.boosters.get(Inventory.split_sealed(k)[0], {})
+		var rel := str(b.get("release_date", ""))
+		if b.is_empty() or b.get("fixed", false) or str(b.get("product_type", "booster")) != "booster":
+			continue
+		if rel == "" or rel <= since or rel > state.date() or Inventory.count(state.inventory.sealed, k) < RELEASE_PACKS * 2:
+			continue
+		if rel > best_rel:
+			best = k
+			best_rel = rel
+	return best
+
+
+## A set's `n` strongest cards: what everyone's opening packs for.
+static func set_chase(catalog: Node, uid: String, date: String, n: int) -> Array:
+	var restricted := Banlists.ever_restricted(catalog)
+	var keys := {}
+	for pk in catalog.printings:
+		var pr: Dictionary = catalog.printings[pk]
+		if pr["set"] == uid and catalog.cards.has(pr["card"]):
+			keys[pr["card"]] = power(catalog, pr["card"], date, restricted)
+	var out := keys.keys()
+	out.sort_custom(func(a, b): return keys[a] > keys[b])
+	return out.slice(0, n)
 
 
 ## Can the shop host a sanctioned tournament tonight? "" if so, else why not.

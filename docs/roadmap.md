@@ -117,4 +117,8 @@ Done so far:
   instead (worth $2+). They offer cards from their binder plus cash for up
   to half, worth 0.8-1.3x the card. Take it, look first, or pass; the
   clerk takes even-or-better deals. Dev flag --trade.
+- Release nights: in a set's release week, with 6+ of its packs in the
+  backroom, host a launch at close. Players (1.6x the usual interest) buy
+  3 packs each at MSRP and open them there; the set's chase cards get
+  hyped and reputation rises.
 - Export pipeline: bundle packs/default next to the executable

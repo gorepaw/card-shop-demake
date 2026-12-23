@@ -412,7 +412,7 @@ func _sync_world() -> void:
 		_clerk = null
 
 
-const EVENT_NAMES := {"locals": "locals", "sealed": "sealed night", "sanctioned": "sanctioned tournament"}
+const EVENT_NAMES := {"locals": "locals", "sealed": "sealed night", "release": "release night", "sanctioned": "sanctioned tournament"}
 
 
 func _end_day() -> void:
@@ -1076,6 +1076,9 @@ func _menu_events(keep := false) -> void:
 		items.append("Sealed night: %s x%d each%s" % [_product_label(key), Events.SEALED_PACKS, on.call("sealed")])
 	else:
 		items.append("Sealed night (needs %d+ packs)" % (Events.SEALED_PACKS * 2))
+	var launch := Events.release_product(st, Packs)
+	items.append("Release night: %s x%d each%s" % [_product_label(launch), Events.RELEASE_PACKS, on.call("release")]
+		if launch != "" else "Release night (new set's packs)")
 	var block := Events.sanction_block(st)
 	items.append("Sanctioned  fee %s%s" % [GameDate.money(Events.SANCTION_FEE), on.call("sanctioned")] if block == ""
 		else "Sanctioned (%s)" % block)
@@ -1097,6 +1100,13 @@ func _choose_event(i: int) -> void:
 				st.event_tonight = {"kind": "sealed", "product": key}
 				say("Sealed night tonight with %s." % _product_label(key))
 		2:
+			var launch := Events.release_product(st, Packs)
+			if launch == "":
+				say("Release nights need %d+ packs of a set out this week in the backroom." % (Events.RELEASE_PACKS * 2))
+			else:
+				st.event_tonight = {"kind": "release", "product": launch}
+				say("Release night tonight with %s." % _product_label(launch))
+		3:
 			var block := Events.sanction_block(st)
 			if block != "":
 				say("Can't host a sanctioned tournament: %s." % block)
@@ -1104,10 +1114,10 @@ func _choose_event(i: int) -> void:
 				st.event_tonight = {"kind": "sanctioned"}
 				say("Sanctioned tournament tonight: %s to the organizer, 1 prize pack per %d players." % [
 					GameDate.money(Events.SANCTION_COST), int(Events.TOURNEYS["sanctioned"]["prize_every"])])
-		3:
+		4:
 			st.event_tonight = {}
 			say("No event tonight.")
-		4:
+		5:
 			_menu_terminal(true)
 			return
 	_menu_events(true)
@@ -1117,8 +1127,8 @@ func _event_summary(ev: Dictionary) -> String:
 	var name := str(EVENT_NAMES.get(ev["kind"], "event")).capitalize()
 	if ev["players"] == 0:
 		return "%s: nobody came." % name
-	if ev["kind"] == "sealed":
-		return "Sealed night: %d players, %s" % [ev["players"], GameDate.money(ev["revenue"])]
+	if ev["kind"] in ["sealed", "release"]:
+		return "%s: %d players, %s" % [name, ev["players"], GameDate.money(ev["revenue"])]
 	var line := "%s: %d players, fees %s, %d prizes" % [name, ev["players"], GameDate.money(ev["revenue"]), ev["prizes"]]
 	if ev["short_prizes"] > 0:
 		line += " (%d short!)" % ev["short_prizes"]

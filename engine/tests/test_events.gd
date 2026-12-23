@@ -72,3 +72,23 @@ func run(t) -> void:
 	t.check("one a month", Events.sanction_block(sv) != "")
 	sv.day += 7
 	t.check("open again next month", Events.sanction_block(sv) == "")
+	# release nights: a set out this week, packs opened on the spot
+	var rv := ShopState.new()
+	var rel := str(p.boosters["sets:MRD"]["release_date"])
+	while rv.date() < rel:
+		rv.day += 1
+	t.check("in MRD's release week (%s)" % rv.date(), rv.date() <= GameDate.add_days(rel, Events.RELEASE_WINDOW))
+	t.check("no release night without packs", Events.release_product(rv, p) == "")
+	Inventory.add(rv.inventory.sealed, "sets:MRD|1st", 24)
+	Inventory.add(rv.inventory.sealed, "sets:LOB|unl", 24)
+	t.check("release night picks the new set", Events.release_product(rv, p) == "sets:MRD|1st")
+	rv.reputation = 70.0
+	var rcash := rv.cash
+	var rr := Events.run(rv, p, {"kind": "release", "product": "sets:MRD|1st"}, rng)
+	t.check("release night sells packs (%d players)" % rr["players"], rr["players"] > 0
+		and Inventory.count(rv.inventory.sealed, "sets:MRD|1st") == 24 - rr["players"] * Events.RELEASE_PACKS
+		and rv.cash - rcash == rr["players"] * Events.RELEASE_PACKS * int(p.boosters["sets:MRD"].get("msrp", 399)))
+	var chase := Events.set_chase(p, "sets:MRD", rv.date(), 3)
+	t.check("chase cards from the set", chase.size() == 3)
+	rv.day += 14
+	t.check("release week over", Events.release_product(rv, p) == "")

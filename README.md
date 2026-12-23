@@ -50,7 +50,7 @@ fast forward, hold A while changing prices for bigger steps. Gamepads work too.
   wins becomes the local meta and moves singles demand.
 - Simulated market: prices by rarity, playability, dated banlists, edition,
   condition, hype and print status, moved by monthly national results.
-- Locals and sealed nights, staff (clerk, stocker), renovations.
+- Staff (clerk, stocker) and renovations.
 - Regulars with loyalty, wishlists and decks built around mechanical
   archetypes (monster type, attribute, effect style) that open up as sets
   release.
