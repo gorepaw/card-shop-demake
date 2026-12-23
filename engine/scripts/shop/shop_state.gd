@@ -57,7 +57,7 @@ func reset_today() -> void:
 	today = {
 		"visitors": 0, "packs_sold": 0, "revenue": 0, "spent": 0,
 		"left_empty": 0, "left_pricey": 0, "left_browsing": 0, "left_waiting": 0, "best_pull": "",
-		"singles_sold": 0, "cards_bought": 0, "wages": 0, "rent": 0, "regulars": [],
+		"singles_sold": 0, "cards_bought": 0, "trades": 0, "wages": 0, "rent": 0, "regulars": [],
 	}
 
 

@@ -113,7 +113,8 @@ Done so far:
   a prize pack per 2 players, a sharper field (60% competitive), bigger
   reputation and loyalty swings, a stronger push on the winner's prices.
   You can play in them too (4 rounds).
-
-Still to do:
-- Trade-ins: card-for-card trades (the buylist is in)
+- Trades: some customers who bring cards in want a card from your case
+  instead (worth $2+). They offer cards from their binder plus cash for up
+  to half, worth 0.8-1.3x the card. Take it, look first, or pass; the
+  clerk takes even-or-better deals. Dev flag --trade.
 - Export pipeline: bundle packs/default next to the executable

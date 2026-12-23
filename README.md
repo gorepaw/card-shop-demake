@@ -44,8 +44,10 @@ fast forward, hold A while changing prices for bigger steps. Gamepads work too.
   stockroom terminal, the register, the singles case and the play table.
 - Real release calendar (2002-2006) with two pacing modes, 1st Edition
   windows, pre-orders, release-week crowds and an era-long card boom.
-- Sealed product, accessories, singles with a markup, and a buylist for
-  customers who bring cards in.
+- Sealed product, accessories, singles with a markup, a buylist for
+  customers who bring cards in, and trades for cards in your case.
+- Locals, sealed nights and monthly sanctioned tournaments; whatever deck
+  wins becomes the local meta and moves singles demand.
 - Simulated market: prices by rarity, playability, dated banlists, edition,
   condition, hype and print status, moved by monthly national results.
 - Locals and sealed nights, staff (clerk, stocker), renovations.

@@ -9,6 +9,11 @@ const RARITY_RANK := {
 }
 const HIT_RANK := 3   # super rare or better gets a reaction
 const META_DEMAND := 2.5   # singles shoppers' extra interest in the local meta deck's cards
+const TRADER_SHARE := 0.3  # of the customers who bring cards in, how many want a trade
+## A trader's offer, as a share of the wanted card's value.
+const TRADE_OFFER := Vector2(0.8, 1.3)
+const TRADE_MIN := 200     # traders only ask for cards worth at least this
+const TRADE_SAMPLE := 60   # printings a trader's binder holds
 
 
 ## Chance a customer buys at this price: 100% at 0.7x MSRP, 70% at MSRP,
@@ -104,7 +109,7 @@ const OFFERS := [30, 50, 70]          # buylist offers, percent of market value
 static func customer_kind(state: ShopState, rng: RandomNumberGenerator) -> String:
 	var r := rng.randf()
 	if r < 0.10 and state.day >= 3:
-		return "seller"
+		return "trader" if r < TRADER_SHARE * 0.10 and Inventory.total(state.inventory.singles) >= 3 else "seller"
 	if r < 0.32 and not state.inventory.singles.is_empty():
 		return "singles"
 	return "packs"
@@ -170,6 +175,73 @@ static func seller_cards(state: ShopState, catalog: Node, rng: RandomNumberGener
 			p["condition"] = _roll(SELLER_CONDITIONS, rng)
 			out.append(p)
 	return out.slice(0, want)
+
+
+## A trader: wants one card worth TRADE_MIN+ from the case and offers some
+## of theirs for it, plus cash to make up the difference (at most half),
+## worth TRADE_OFFER x its value in all. {} when there's no deal to offer.
+## {"want": single key, "want_value", "cards": [pull], "value", "cash"}.
+static func trade_plan(state: ShopState, catalog: Node, rng: RandomNumberGenerator) -> Dictionary:
+	var date := state.date()
+	var local_meta: String = state.meta.get("local", "")
+	var keys: Array = state.inventory.singles.keys().filter(func(k):
+		var ck: String = Inventory.parse_single(k)["card"]
+		return state.market.single_price(catalog, k, date, Banlists.market_limit(catalog, ck, date)) >= TRADE_MIN)
+	var weights := []
+	var total := 0.0
+	for k in keys:
+		var card: Dictionary = catalog.cards.get(Inventory.parse_single(k)["card"], {})
+		var w := 1.0 + 2.0 * Market.playability(card, Banlists.market_limit(catalog, str(card.get("key", "")), date))
+		if local_meta != "" and Archetypes.fits(local_meta, card):
+			w *= META_DEMAND
+		weights.append(w)
+		total += w
+	if keys.is_empty():
+		return {}
+	var roll := rng.randf() * total
+	var want: String = keys[-1]
+	for i in keys.size():
+		roll -= weights[i]
+		if roll <= 0.0:
+			want = keys[i]
+			break
+	var card_key: String = Inventory.parse_single(want)["card"]
+	var want_value := state.market.single_price(catalog, want, date, Banlists.market_limit(catalog, card_key, date))
+	var target := want_value * rng.randf_range(TRADE_OFFER.x, TRADE_OFFER.y)
+	var priced := _binder(state, catalog, rng, TRADE_SAMPLE).map(func(p): return [card_value(state, catalog, p, date), p])
+	priced.sort_custom(func(a, b): return a[0] > b[0])
+	var offer := []
+	var value := 0
+	for pv in priced:
+		if offer.size() >= 4 or value >= target:
+			break
+		if value + int(pv[0]) <= target * 1.15:
+			offer.append(pv[1])
+			value += int(pv[0])
+	# they make up the rest in cash, up to half the offer
+	var cash := maxi(roundi(target) - value, 0)
+	if offer.is_empty() or cash > target * 0.5:
+		return {}
+	return {"want": want, "want_value": want_value, "cards": offer, "value": value, "cash": cash}
+
+
+## A trader's binder: `n` random printings from released sets, played-in.
+static func _binder(state: ShopState, catalog: Node, rng: RandomNumberGenerator, n: int) -> Array:
+	var date := state.date()
+	var keys: Array = catalog.printings.keys()
+	var out := []
+	var guard := 0
+	while out.size() < n and guard < n * 4 and not keys.is_empty():
+		guard += 1
+		var pr: Dictionary = catalog.printings[keys[rng.randi_range(0, keys.size() - 1)]]
+		var b: Dictionary = catalog.boosters.get(pr["set"], {})
+		var rel := str(b.get("release_date", ""))
+		if rel == "" or rel > date or not catalog.cards.has(pr["card"]):
+			continue
+		out.append({"card": catalog.cards[pr["card"]], "rarity": pr["rarity"], "set": pr["set"], "number": pr.get("number", ""),
+			"edition": Distributor.edition_for(b, GameDate.add_days(date, -rng.randi_range(0, 200))),
+			"condition": _roll(SELLER_CONDITIONS, rng)})
+	return out
 
 
 static func cards_value(state: ShopState, catalog: Node, cards: Array) -> int:

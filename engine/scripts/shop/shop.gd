@@ -161,6 +161,19 @@ func _dev_flags() -> void:
 			"cards": Economy.seller_cards(Game.state, Packs, Game.rng)}
 		queue.append(c)
 		_menu_buylist(c)
+	if Game.has_user_flag("--trade"):
+		var trade := Economy.trade_plan(Game.state, Packs, Game.rng)
+		if not trade.is_empty():
+			var c := Customer.new(Game.rng)
+			c.position = ShopLayout.queue_spot(0)
+			layout["sorted"].add_child(c)
+			customers.append(c)
+			c.tree_exited.connect(func(): customers.erase(c))
+			c.plan = {"kind": "trader", "action": "trade", "in_line": true}
+			c.plan.merge(trade)
+			Inventory.take(Game.state.inventory.singles, trade["want"], 1)
+			queue.append(c)
+			_menu_trade(c)
 	if Game.has_user_flag("--open-pack"):
 		var keys: Array = Game.state.inventory.sealed.keys()
 		if not keys.is_empty():
@@ -299,7 +312,7 @@ func _describe(st: Dictionary) -> String:
 		"register":
 			if queue.is_empty():
 				return "Register: nobody waiting"
-			var seller := "  (wants to sell)" if queue[0].plan.get("kind") == "seller" else ""
+			var seller: String = {"seller": "  (wants to sell)", "trader": "  (wants to trade)"}.get(queue[0].plan.get("kind"), "")
 			return "Register: %d waiting%s  (Z: ring up)" % [queue.size(), seller]
 		"singles":
 			return "Singles case: %d cards, markup %d%%  (Z: manage)" % [Inventory.total(Game.state.inventory.singles), Game.state.singles_markup]
@@ -533,7 +546,8 @@ func _finish_day() -> void:
 	var lines := PackedStringArray([
 		"CLOSED  %s" % GameDate.pretty(date), "",
 		"Visitors %d   Reputation %+.1f" % [s["visitors"], s["rep_delta"] + event_rep],
-		"Sold %d packs, %d singles   Bought %d cards" % [s["packs_sold"], s["singles_sold"], s["cards_bought"]],
+		"Sold %d packs, %d singles   Bought %d cards%s" % [s["packs_sold"], s["singles_sold"], s["cards_bought"],
+			", %d trades" % s["trades"] if int(s.get("trades", 0)) > 0 else ""],
 		"Revenue         %s" % GameDate.money(s["revenue"]),
 		"Spent           %s  (rent %s, wages %s)" % [GameDate.money(s["spent"]),
 			GameDate.money(s["rent"]), GameDate.money(s["wages"])],
@@ -604,6 +618,15 @@ func _spawn_customer(regular := "") -> void:
 			if not cards.is_empty():
 				c.plan["cards"] = cards
 				c.plan["action"] = "sell"
+				_join_queue(c, [ShopLayout.DOOR_IN, Vector2(ShopLayout.QUEUE_LANE_X, ShopLayout.QUEUE_Y)])
+				return
+			c.plan["kind"] = "packs"
+		"trader":
+			var trade := Economy.trade_plan(Game.state, Packs, Game.rng)
+			if not trade.is_empty():
+				c.plan.merge(trade)
+				c.plan["action"] = "trade"
+				Inventory.take(Game.state.inventory.singles, trade["want"], 1)   # reserved
 				_join_queue(c, [ShopLayout.DOOR_IN, Vector2(ShopLayout.QUEUE_LANE_X, ShopLayout.QUEUE_Y)])
 				return
 			c.plan["kind"] = "packs"
@@ -707,6 +730,13 @@ func _serve(by_clerk := false) -> void:
 		else:
 			_menu_buylist(c)
 		return
+	if plan["kind"] == "trader":
+		_seller = c
+		if by_clerk:
+			_resolve_trade(int(plan["value"]) + int(plan["cash"]) >= int(plan["want_value"]), true)
+		else:
+			_menu_trade(c)
+		return
 	queue.pop_front()
 	var regular: String = plan.get("regular", "")
 	if regular != "":
@@ -743,6 +773,8 @@ func _give_up(c: Customer) -> void:
 	match c.plan["kind"]:
 		"singles":
 			Inventory.add(Game.state.inventory.singles, c.plan["single"], 1)
+		"trader":
+			Inventory.add(Game.state.inventory.singles, c.plan["want"], 1)
 		"packs":
 			var shelf: Dictionary = Game.state.shelves[c.plan["shelf"]]
 			if shelf["product"] == c.plan["product"]:
@@ -1277,6 +1309,42 @@ func _resolve_buylist(i: int, by_clerk := false) -> void:
 		_close_menu()
 
 
+## A trader at the register: their cards for one from your case.
+func _menu_trade(c: Customer, keep := false) -> void:
+	_seller = c
+	var plan := c.plan
+	var want: String = Inventory.parse_single(plan["want"])["card"]
+	var items := PackedStringArray([
+		"Get %s%s for %s" % [GameDate.money(plan["value"]),
+			" + %s cash" % GameDate.money(plan["cash"]) if int(plan["cash"]) > 0 else "", GameDate.money(plan["want_value"])],
+		"Look at their %d cards" % plan["cards"].size(),
+		"No thanks"])
+	_open_menu("trade", "TRADE for your %s" % _card_name(want, 16), items, keep)
+
+
+func _resolve_trade(accept: bool, by_clerk := false) -> void:
+	var c := _seller
+	var plan := c.plan
+	if accept:
+		for p in plan["cards"]:
+			Inventory.add(Game.state.inventory.singles,
+				Inventory.single_key(p["set"], p["card"]["key"], p["rarity"], p["edition"], p["condition"]), 1)
+		Game.state.today["trades"] = int(Game.state.today.get("trades", 0)) + 1
+		Game.state.cash += int(plan["cash"])
+		Game.state.today["revenue"] += int(plan["cash"])
+		c.say("deal!")
+		say("%s traded %s for %d cards (%s). They're in the case." % ["Your clerk" if by_clerk else "You",
+			_card_name(Inventory.parse_single(plan["want"])["card"], 16), plan["cards"].size(), GameDate.money(plan["value"])])
+	else:
+		Inventory.add(Game.state.inventory.singles, plan["want"], 1)
+		c.say("ok...")
+	queue.erase(c)
+	_leave(c, true)
+	_reflow_queue()
+	if not by_clerk:
+		_close_menu()
+
+
 # ------------------------------------------------------------------ deck building
 
 func _card_name(card_key: String, width := 17) -> String:
@@ -1644,6 +1712,11 @@ func _on_chosen(i: int) -> void:
 			var uid := _guide_uid
 			_view("PRICE GUIDE", [{"card": Packs.cards[p["card"]], "rarity": p["rarity"], "set": p["set"],
 				"number": p.get("number", "")}], func(): _menu_guide(uid, true))
+		"trade":
+			if i == 1:
+				_view("THEIR CARDS", _seller.plan["cards"], func(): _menu_trade(_seller, true))
+			else:
+				_resolve_trade(i == 0)
 		"buylist":
 			if i == Economy.OFFERS.size():
 				_view("THEIR CARDS", _seller.plan["cards"], func(): _menu_buylist(_seller, true))
@@ -1657,7 +1730,7 @@ func _on_cancelled() -> void:
 		"pick": _menu_shelf(_ctx, true)
 		"order", "open", "growth", "events", "guide_sets", "preorder": _menu_terminal(true)
 		"guide": _menu_guide_sets(true)
-		"case", "buylist", "table", "talk": _close_menu()
+		"case", "buylist", "trade", "table", "talk": _close_menu()
 		"locals_join": _finish_day()
 		"deck", "deckadd": _menu_table(true)
 		"deckcard": _menu_deck(true)

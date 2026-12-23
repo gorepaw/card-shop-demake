@@ -45,6 +45,21 @@ func run(t) -> void:
 	st.day = 30
 	var cards := Economy.seller_cards(st, p, t.rng)
 	t.check("seller brings 3-8 cards", cards.size() >= 3 and cards.size() <= 8)
+	# traders: a card from the case for some of theirs, about equal value
+	Inventory.add(st.inventory.singles, Inventory.single_key("sets:LOB", ULTRA_DRAGON, "ultra", "1st", "nm"), 1)
+	var deals := 0
+	var fair := true
+	for i in 30:
+		var tp := Economy.trade_plan(st, p, t.rng)
+		if tp.is_empty():
+			continue
+		deals += 1
+		fair = fair and st.inventory.singles.has(tp["want"]) and tp["cards"].size() >= 1 and tp["cards"].size() <= 4 \
+			and tp["value"] == Economy.cards_value(st, p, tp["cards"]) \
+			and tp["value"] + tp["cash"] <= tp["want_value"] * Economy.TRADE_OFFER.y * 1.15 + 1 \
+			and tp["value"] + tp["cash"] >= tp["want_value"] * Economy.TRADE_OFFER.x - 1 and tp["cash"] <= tp["value"] + 1
+	t.check("traders make offers (%d/30)" % deals, deals >= 10)
+	t.check("trade offers priced fairly", fair)
 	t.check("offers ordered", Economy.accept_chance(30) < Economy.accept_chance(50) and Economy.accept_chance(50) < Economy.accept_chance(70))
 	m.nudge(ULTRA_DRAGON, 1.5)
 	var rt := ShopState.from_dict(JSON.parse_string(JSON.stringify(st.to_dict())))
