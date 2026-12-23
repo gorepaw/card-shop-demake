@@ -19,10 +19,12 @@ Standard library only.
 """
 import json
 import pathlib
+import re
 import sqlite3
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
+TYPE_TOKEN = 0x4000
 
 
 def pool_passcodes():
@@ -69,9 +71,12 @@ def main():
         return 1
     pool = pool_passcodes()
     cards, goat = {}, {}
+    tokens = {}
     for r in rows(data_dir / "cards.cdb"):
         if r[0] in pool:
             cards[str(r[0])] = entry(r)
+        elif r[3] & TYPE_TOKEN:
+            tokens[r[0]] = r
     for r in rows(data_dir / "goat-entries.cdb"):
         if r[1] in pool:
             goat[str(r[1])] = r[0]
@@ -82,13 +87,27 @@ def main():
             if (scripts / sub / f"c{cid}.lua").exists():
                 files.append(f"{sub}/c{cid}.lua")
                 break
+    # Tokens a bundled script creates: without their entries the core gives
+    # them type 0 and no stats.
+    n_tokens = 0
+    for f in files:
+        text = (scripts / f).read_text(encoding="utf-8", errors="replace")
+        for code in {int(m) for m in re.findall(r"\b\d{5,9}\b", text)}:
+            if code in tokens and str(code) not in cards:
+                cards[str(code)] = entry(tokens[code])
+                n_tokens += 1
+    # scripts often name their token as the card's own id + 1 (or + 2...)
+    for code in list(tokens):
+        if str(code) not in cards and any(str(code - k) in cards for k in range(1, 5)):
+            cards[str(code)] = entry(tokens[code])
+            n_tokens += 1
     out_dir = ROOT / "engine-data"
     out_dir.mkdir(exist_ok=True)
     out = {"format": 1, "cards": cards, "goat": goat, "scripts": files}
     (out_dir / "engine_cards.json").write_text(json.dumps(out, separators=(",", ":")), encoding="utf-8")
     missing = len(pool - {int(k) for k in cards})
     print(f"pool {len(pool)}  engine cards {len(cards)} (goat variants {len(goat)})  "
-          f"scripts {len(files)}  pool cards not in database {missing}")
+          f"tokens {n_tokens}  scripts {len(files)}  pool cards not in database {missing}")
     return 0
 
 
