@@ -1,0 +1,150 @@
+class_name ShopState
+extends RefCounted
+## All persistent shop data. Pure data + invariant-keeping mutations; no nodes.
+## Money is in cents.
+
+const SAVE_VERSION := 2
+const START_DATE := "2002-03-04"          # the week Legend of Blue Eyes hits shelves
+const SHELF_CAPACITY := 12
+const PACINGS := ["month_per_week", "real_days"]
+const DIFFICULTIES := ["cozy", "hard"]
+
+var day := 0                               # days played since START_DATE
+var pacing := "month_per_week"
+var difficulty := "cozy"
+var cash := 30000
+var daily_rent := 2500
+var reputation := 50.0                     # 0..100, drives foot traffic
+var inventory := Inventory.new()
+var shelves: Array = []                    # [{ "product": sealed key or "", "count": int, "price": cents }]
+var today := {}
+var history: Array = []
+
+
+func _init(shelf_count := 4) -> void:
+	for i in shelf_count:
+		shelves.append(_empty_shelf())
+	reset_today()
+
+
+static func _empty_shelf() -> Dictionary:
+	return {"product": "", "count": 0, "price": 0}
+
+
+## In-game date. month_per_week: each week is a month (days fall on the
+## 1st, 5th, 9th ... 25th). real_days: one calendar day per day.
+func date() -> String:
+	if pacing == "real_days":
+		return GameDate.add_days(START_DATE, day)
+	var month_start := GameDate.add_months(START_DATE.substr(0, 8) + "01", day / 7)
+	return month_start.substr(0, 8) + "%02d" % (1 + (day % 7) * 4)
+
+
+func reset_today() -> void:
+	today = {
+		"visitors": 0, "packs_sold": 0, "revenue": 0, "spent": 0,
+		"left_empty": 0, "left_pricey": 0, "left_browsing": 0, "left_waiting": 0, "best_pull": "",
+	}
+
+
+## Buys one wholesale box/case of a product. Returns false if cash is short.
+func order_box(product_uid: String, product: Dictionary) -> bool:
+	var cost := Distributor.box_cost(product)
+	if cost > cash:
+		return false
+	cash -= cost
+	today["spent"] += cost
+	var edition := Distributor.edition_for(product, date())
+	Inventory.add(inventory.sealed, Inventory.sealed_key(product_uid, edition), Distributor.box_size(product))
+	return true
+
+
+## Fills shelf i from the backroom. A different product already on the shelf
+## goes back to storage first. Returns units moved onto the shelf.
+func stock_shelf(i: int, sealed_key: String, default_price: int) -> int:
+	var s: Dictionary = shelves[i]
+	if s["product"] != sealed_key:
+		clear_shelf(i)
+		s["product"] = sealed_key
+		s["price"] = default_price
+	var moved := Inventory.take(inventory.sealed, sealed_key, SHELF_CAPACITY - int(s["count"]))
+	s["count"] += moved
+	return moved
+
+
+func clear_shelf(i: int) -> void:
+	var s: Dictionary = shelves[i]
+	if s["product"] != "":
+		Inventory.add(inventory.sealed, s["product"], int(s["count"]))
+	s.merge(_empty_shelf(), true)   # in place: callers may hold this dict
+
+
+func set_price(i: int, price: int) -> void:
+	shelves[i]["price"] = clampi(price, 5, 999995)
+
+
+func take_from_shelf(i: int, qty: int) -> int:
+	var s: Dictionary = shelves[i]
+	var taken: int = mini(qty, int(s["count"]))
+	s["count"] -= taken
+	return taken
+
+
+func record_sale(qty: int, price: int) -> void:
+	cash += qty * price
+	today["packs_sold"] += qty
+	today["revenue"] += qty * price
+
+
+func is_bankrupt() -> bool:
+	return difficulty == "hard" and cash < 0
+
+
+## Closes the day: pays rent, updates reputation, archives stats.
+func close_day() -> Dictionary:
+	cash -= daily_rent
+	today["spent"] += daily_rent
+	var unhappy: int = int(today["left_empty"]) + int(today["left_pricey"]) + int(today["left_waiting"])
+	var happy: int = int(today["visitors"]) - unhappy - int(today["left_browsing"])
+	var delta: float = 0.6 * happy - 1.5 * float(today["left_empty"]) - 1.0 * float(today["left_pricey"]) \
+		- 2.0 * float(today["left_waiting"])
+	reputation = clampf(reputation + delta, 0.0, 100.0)
+	today["date"] = date()
+	today["rep_delta"] = delta
+	today["cash_end"] = cash
+	var summary := today.duplicate()
+	history.append(summary)
+	day += 1
+	reset_today()
+	return summary
+
+
+func to_dict() -> Dictionary:
+	return {
+		"version": SAVE_VERSION, "day": day, "pacing": pacing, "difficulty": difficulty,
+		"cash": cash, "daily_rent": daily_rent, "reputation": reputation,
+		"inventory": inventory.to_dict(), "shelves": shelves, "history": history,
+	}
+
+
+## Returns null for saves from an incompatible version.
+static func from_dict(d: Dictionary) -> ShopState:
+	if int(d.get("version", 0)) != SAVE_VERSION:
+		return null
+	var saved: Array = d.get("shelves", [])
+	var s := ShopState.new(maxi(saved.size(), 1))
+	s.day = int(d.get("day", 0))
+	s.pacing = str(d.get("pacing", "month_per_week"))
+	s.difficulty = str(d.get("difficulty", "cozy"))
+	s.cash = int(d.get("cash", 30000))
+	s.daily_rent = int(d.get("daily_rent", 2500))
+	s.reputation = float(d.get("reputation", 50.0))
+	s.inventory = Inventory.from_dict(d.get("inventory", {}))
+	for i in saved.size():
+		s.shelves[i] = {
+			"product": str(saved[i].get("product", "")),
+			"count": int(saved[i].get("count", 0)),
+			"price": int(saved[i].get("price", 0)),
+		}
+	s.history = d.get("history", [])
+	return s

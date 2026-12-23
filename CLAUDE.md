@@ -1,0 +1,27 @@
+# CLAUDE.md
+
+Noncommercial open-source card shop sim in a GBA-like style. Godot 4.8
+project in `engine/`; see README.md, docs/design.md (scope decisions: check before adding features) and docs/roadmap.md.
+
+## Hard rules
+- Never commit, publish, or paste ROMs, saves, or anything extracted from them
+  (card names/text/art, dumped bytes, card databases, card scripts). Importer
+  output goes to `packs/local/` only. Layout notes may describe offsets and
+  structures, never contain dumped data.
+- Exception: `packs/sets/` is a curated, frozen snapshot of historical set data
+  (set codes/names, release dates, pack structure, printings as passcode + set
+  number + rarity). It holds no card names, text or art. Regenerate it only with
+  `tools/data/build_sets.py`, review the diff, and never fetch it at runtime.
+- Keep third-party trademarks out of the project name, UI, branding, and
+  screenshots. Factual references to supported dumps in importer docs are fine.
+- Original assets only in `engine/assets/`.
+- Project license is AGPL-3.0-or-later (forced by extern/ygopro-core). Don't
+  add dependencies with incompatible licenses.
+
+## Conventions
+- Submodules in `extern/` are pinned and not modified; upgrade by moving the pin.
+- Display: 384x216 base viewport, integer scaling, nearest filtering. Size UI
+  around 80x80 card art and the 5x7 pixel font.
+- Importer: Python 3, standard library only. Run with `python -I` when reading dumps.
+- Run Godot headless for checks (no windows):
+  `"C:/Program Files (x86)/Steam/steamapps/common/Godot Engine/godot.windows.opt.tools.64.exe" --headless --path engine ...`

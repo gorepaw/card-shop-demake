@@ -1,0 +1,50 @@
+#!/usr/bin/env python
+# Builds the OcgDuel GDExtension: godot-cpp + ygopro-core + Lua, as one library.
+# Usage (from native/):  scons platform=windows target=template_debug
+# Output goes to engine/bin/ along with ocgcore.gdextension.
+import os
+
+env = SConscript("../extern/godot-cpp/SConstruct")
+
+CORE = "#../extern/ygopro-core"
+LUA = "#../extern/lua"
+
+env.Append(CPPPATH=["src", CORE, LUA])
+# Matches ygopro-core's own build. Lua is compiled as C++ (below) so Lua errors
+# unwind with C++ exceptions, which the core relies on.
+env.Append(CPPDEFINES=["LUA_COMPAT_5_2"])
+if env["platform"] == "linux":
+    env.Append(CPPDEFINES=["LUA_USE_LINUX"])
+elif env["platform"] == "macos":
+    env.Append(CPPDEFINES=["LUA_USE_MACOSX"])
+
+# Lua: everything except the standalone interpreter/compiler/test/amalgam files.
+lua_skip = {"lua.c", "luac.c", "onelua.c", "ltests.c"}
+lua_sources = sorted(
+    f for f in Glob(LUA + "/*.c", strings=True) if os.path.basename(f) not in lua_skip
+)
+lua_env = env.Clone()
+if lua_env.get("is_msvc", False):
+    lua_env.Append(CCFLAGS=["/TP"])
+else:
+    lua_env.Append(CCFLAGS=["-x", "c++"])
+lua_objs = [lua_env.SharedObject(f) for f in lua_sources]
+
+core_sources = Glob(CORE + "/*.cpp")
+plugin_sources = Glob("src/*.cpp")
+
+suffix = env["suffix"]
+if env["platform"] == "macos":
+    library = env.SharedLibrary(
+        "#../engine/bin/libocgcore.macos.{}.framework/libocgcore.macos.{}".format(env["target"], env["target"]),
+        source=plugin_sources + core_sources + lua_objs,
+    )
+else:
+    library = env.SharedLibrary(
+        "#../engine/bin/libocgcore{}{}".format(suffix, env["SHLIBSUFFIX"]),
+        source=plugin_sources + core_sources + lua_objs,
+    )
+
+gdext = env.Command("#../engine/bin/ocgcore.gdextension", "ocgcore.gdextension", Copy("$TARGET", "$SOURCE"))
+
+Default([library, gdext])

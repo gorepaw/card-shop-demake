@@ -1,0 +1,16 @@
+{
+  "cards": [
+    { "id": "copper_golem", "passcode": null, "name": "Copper Golem", "kind": "monster", "monster_types": ["normal"], "attribute": "earth", "race": "rock", "level": 4, "atk": 1500, "def": 1700, "text": "Built from melted-down pennies. Worth slightly more than its parts.", "rarity": "common", "market_value": 5 },
+    { "id": "lantern_moth", "passcode": null, "name": "Lantern Moth", "kind": "monster", "monster_types": ["normal"], "attribute": "light", "race": "insect", "level": 3, "atk": 1200, "def": 800, "text": "Circles the shop's one good lamp all night.", "rarity": "common", "market_value": 4 },
+    { "id": "gutter_kappa", "passcode": null, "name": "Gutter Kappa", "kind": "monster", "monster_types": ["normal"], "attribute": "water", "race": "aqua", "level": 4, "atk": 1600, "def": 1200, "text": "Trades cucumbers for bulk commons.", "rarity": "common", "market_value": 5 },
+    { "id": "ember_squire", "passcode": null, "name": "Ember Squire", "kind": "monster", "monster_types": ["normal"], "attribute": "fire", "race": "warrior", "level": 3, "atk": 1300, "def": 1000, "text": "Polishes a sword that is mostly handle.", "rarity": "common", "market_value": 4 },
+    { "id": "crate_mimic", "passcode": null, "name": "Crate Mimic", "kind": "monster", "monster_types": ["effect", "flip"], "attribute": "dark", "race": "fiend", "level": 2, "atk": 600, "def": 1500, "text": "FLIP: Look at the top card of your deck.", "rarity": "common", "market_value": 8 },
+    { "id": "static_hound", "passcode": null, "name": "Static Hound", "kind": "monster", "monster_types": ["effect"], "attribute": "wind", "race": "beast", "level": 4, "atk": 1700, "def": 900, "text": "Gains 300 ATK during your Battle Phase only.", "rarity": "rare", "market_value": 25 },
+    { "id": "foil_wyrm", "passcode": null, "name": "Foil Wyrm", "kind": "monster", "monster_types": ["effect"], "attribute": "light", "race": "dragon", "level": 7, "atk": 2500, "def": 2000, "text": "Cannot be Normal Summoned unless you control 2 or more monsters.", "rarity": "super", "market_value": 80 },
+    { "id": "grand_curator", "passcode": null, "name": "Grand Curator", "kind": "monster", "monster_types": ["effect"], "attribute": "dark", "race": "spellcaster", "level": 8, "atk": 2800, "def": 2400, "text": "Once per turn: add 1 Spell from your Graveyard to your hand.", "rarity": "ultra", "market_value": 300 },
+    { "id": "mint_condition", "passcode": null, "name": "Mint Condition", "kind": "spell", "spell_type": "normal", "text": "Draw 1 card.", "rarity": "common", "market_value": 6 },
+    { "id": "sleeve_up", "passcode": null, "name": "Sleeve Up", "kind": "spell", "spell_type": "equip", "text": "The equipped monster gains 500 DEF.", "rarity": "common", "market_value": 5 },
+    { "id": "price_gouge", "passcode": null, "name": "Price Gouge", "kind": "trap", "trap_type": "normal", "text": "When an opponent's monster attacks: it loses 700 ATK until the end of this turn.", "rarity": "rare", "market_value": 30 },
+    { "id": "closing_time", "passcode": null, "name": "Closing Time", "kind": "trap", "trap_type": "counter", "text": "Negate a Spell activation. Both players skip their next Battle Phase.", "rarity": "secret", "market_value": 900 }
+  ]
+}

@@ -1,0 +1,25 @@
+{
+  "_comment": "priority: higher wins when packs describe the same card. Supported dumps, matched by GBA header game code, then by SHA-1. Hashes identify a file; they contain no game data. 'layout' names an extractor module in tools/importer/layouts/.",
+  "roms": [
+    {
+      "key": "eds-usa",
+      "title": "The Eternal Duelist Soul (USA)",
+      "game_code": "AY5E",
+      "sha1": ["510fbba212aca9bab95ea12f8fd933e62ee34dea"],
+      "size": 8388608,
+      "layout": "eds_usa",
+      "priority": 10,
+      "status": "cards, text, art, boosters (pack names/odds are defaults)"
+    },
+    {
+      "key": "wc2006-usa",
+      "title": "Ultimate Masters: World Championship Tournament 2006 (USA)",
+      "game_code": "BY6E",
+      "sha1": ["9689337d6aac1ce9699ab60aac73fc2cfdccad9b"],
+      "size": 33554432,
+      "layout": "wc2006_usa",
+      "priority": 20,
+      "status": "cards, text, art, boosters, banlists"
+    }
+  ]
+}

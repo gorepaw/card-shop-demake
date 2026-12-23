@@ -1,0 +1,49 @@
+# Roadmap
+
+## M0: Repo skeleton (done)
+- Godot 4.8 project at 240x160, integer scaling, nearest filtering
+- Pack loader + booster rolling, original default pack
+- Importer `scan` (identifies dumps by header + SHA-1)
+- Rules engine, godot-cpp, and Lua pinned as submodules; GDExtension stub
+
+## M1: The shop loop (in progress)
+Done: 384x216 walkable shop (tiles, furniture, collision), player with
+stations (shelves, terminal, register), real-time day clock (pauses in menus),
+customers who browse, queue at the register and give up if ignored, release
+calendar (two pacing modes), distributor with 1st/Unlimited editions,
+inventory by printing + edition + condition, opening your own packs with a
+card viewer, cozy/hard difficulty, title flow, save v2, pixel font and
+placeholder art. Next: singles case + buylist, deck building from inventory,
+market prices, staff, renovation, events, story.
+
+- Single-screen shop: shelves, counter, stockroom
+- Buy boosters wholesale, stock shelves, set prices
+- Customers walk in, browse, buy, open packs at the counter
+- Day/night cycle, cash ledger, save/load
+- Pixel font + original tileset (replace Godot's default font)
+
+## M2: Local packs from user dumps (mostly done)
+Done: WC2006 + EDS extractors, `importer.py build`, catalog merge by passcode
+(2,189 cards), committed real-set snapshot (44 products, 3,408 printings).
+Next: port extraction to GDScript (in-game importer for web/Android); decide
+how to present the 87 printed cards neither ROM contains; hand-fill structure
+deck contents.
+
+- Map EDS layout: card table, names, stats, passcodes, art tiles/palettes
+- Map WC2006 layout, merge by passcode
+- `importer.py build` writes packs/local/<key>/
+- Era-based boosters so the pool unlocks gradually (early sets first, 2006 cards late game)
+
+## M3: Duels
+- Build the OcgDuel GDExtension (needs a C++ toolchain + SCons)
+- Wrap OCG_CreateDuel / Process / GetMessage / SetResponse
+- Rule preset: DUEL_MODE_GOAT (fits the EDS-WC2006 pool) or MR1
+- Card scripts fetched locally (gitignored), keyed by passcode
+- Message parser + prompt UI in GDScript, one prompt type at a time,
+  starting with the prompts the restricted pool actually needs
+- Simple rule-based AI with hand-built customer decks
+
+## M4: Shop meets duels
+- Tournament nights, customer challenges, trade-ins, a singles market
+  driven by what wins
+- Export pipeline: bundle packs/default next to the executable

@@ -1,0 +1,58 @@
+# ---------------------------------------------------------------
+# NEVER COMMIT GAME DATA. This repo ships code and original assets
+# only. ROMs, saves, and anything extracted from them stay local.
+# ---------------------------------------------------------------
+*.gba
+*.gbc
+*.gb
+*.nds
+*.sav
+*.srm
+*.sgm
+*.ss[0-9]
+*.bps
+*.ips
+*.ups
+roms/
+
+# Packs built by tools/importer from the user's own files
+packs/local/
+packs/*/
+!packs/default/
+# Curated historical set data (set lists, dates, rarities by passcode; no card names/text/art)
+!packs/sets/
+
+# Card databases / scripts fetched or built locally
+*.cdb
+card-scripts/
+
+# Godot
+engine/.godot/
+engine/bin/
+export_presets.cfg
+build/
+
+# Native build output
+native/bin/
+*.o
+*.obj
+*.os
+*.lib
+*.a
+*.dll
+*.so
+*.dylib
+*.exp
+*.pdb
+.sconsign*.dblite
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# OS / editors
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

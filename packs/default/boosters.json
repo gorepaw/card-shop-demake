@@ -1,0 +1,15 @@
+{
+  "boosters": [
+    {
+      "id": "starter_wave",
+      "name": "Starter Wave",
+      "wholesale": 60,
+      "msrp": 100,
+      "cards_per_pack": 5,
+      "slots": [
+        { "count": 4, "pool": "common" },
+        { "count": 1, "weights": { "rare": 70, "super": 20, "ultra": 9, "secret": 1 } }
+      ]
+    }
+  ]
+}

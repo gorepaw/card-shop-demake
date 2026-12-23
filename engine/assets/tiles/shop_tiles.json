@@ -1,0 +1,20 @@
+{
+ "tile_size": 16,
+ "columns": 8,
+ "tiles": {
+  "floor_a": 0,
+  "floor_b": 1,
+  "floor_play_area": 2,
+  "wall_top": 3,
+  "wall_face": 4,
+  "wall_face_window": 5,
+  "wall_face_poster_a": 6,
+  "wall_face_poster_b": 7,
+  "wall_base_trim": 8,
+  "door_closed": 9,
+  "door_open": 10,
+  "doormat": 11,
+  "backroom_door": 12,
+  "rug": 13
+ }
+}
