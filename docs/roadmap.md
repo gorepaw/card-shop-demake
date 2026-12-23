@@ -1,7 +1,7 @@
 # Roadmap
 
 ## M0: Repo skeleton (done)
-- Godot 4.8 project at 240x160, integer scaling, nearest filtering
+- Godot 4.8 project (now 384x216), integer scaling, nearest filtering
 - Pack loader + booster rolling, original default pack
 - Importer `scan` (identifies dumps by header + SHA-1)
 - Rules engine, godot-cpp, and Lua pinned as submodules; GDExtension stub
@@ -13,8 +13,12 @@ customers who browse, queue at the register and give up if ignored, release
 calendar (two pacing modes), distributor with 1st/Unlimited editions,
 inventory by printing + edition + condition, opening your own packs with a
 card viewer, cozy/hard difficulty, title flow, save v2, pixel font and
-placeholder art. Next: singles case + buylist, deck building from inventory,
-market prices, staff, renovation, events, story.
+placeholder art. Singles market: nightly mean-reverting prices by rarity,
+playability, banlist status, edition, condition and launch/out-of-print
+pressure; a singles case with a markup; singles shoppers; sellers who bring
+played pulls to the register for a buylist offer. Dated historical banlists
+(provisional). Next: deck building from inventory, staff, renovation,
+events, story.
 
 - Single-screen shop: shelves, counter, stockroom
 - Buy boosters wholesale, stock shelves, set prices

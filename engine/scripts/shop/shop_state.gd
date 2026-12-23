@@ -16,6 +16,8 @@ var cash := 30000
 var daily_rent := 2500
 var reputation := 50.0                     # 0..100, drives foot traffic
 var inventory := Inventory.new()
+var market := Market.new()
+var singles_markup := 100                  # percent of market value charged for singles
 var shelves: Array = []                    # [{ "product": sealed key or "", "count": int, "price": cents }]
 var today := {}
 var history: Array = []
@@ -44,6 +46,7 @@ func reset_today() -> void:
 	today = {
 		"visitors": 0, "packs_sold": 0, "revenue": 0, "spent": 0,
 		"left_empty": 0, "left_pricey": 0, "left_browsing": 0, "left_waiting": 0, "best_pull": "",
+		"singles_sold": 0, "cards_bought": 0,
 	}
 
 
@@ -96,6 +99,18 @@ func record_sale(qty: int, price: int) -> void:
 	today["revenue"] += qty * price
 
 
+func record_single_sale(price: int) -> void:
+	cash += price
+	today["singles_sold"] += 1
+	today["revenue"] += price
+
+
+func record_buy(cost: int, cards: int) -> void:
+	cash -= cost
+	today["spent"] += cost
+	today["cards_bought"] += cards
+
+
 func is_bankrupt() -> bool:
 	return difficulty == "hard" and cash < 0
 
@@ -124,6 +139,7 @@ func to_dict() -> Dictionary:
 		"version": SAVE_VERSION, "day": day, "pacing": pacing, "difficulty": difficulty,
 		"cash": cash, "daily_rent": daily_rent, "reputation": reputation,
 		"inventory": inventory.to_dict(), "shelves": shelves, "history": history,
+		"market": market.to_dict(), "singles_markup": singles_markup,
 	}
 
 
@@ -140,6 +156,8 @@ static func from_dict(d: Dictionary) -> ShopState:
 	s.daily_rent = int(d.get("daily_rent", 2500))
 	s.reputation = float(d.get("reputation", 50.0))
 	s.inventory = Inventory.from_dict(d.get("inventory", {}))
+	s.market = Market.from_dict(d.get("market", {}))
+	s.singles_markup = int(d.get("singles_markup", 100))
 	for i in saved.size():
 		s.shelves[i] = {
 			"product": str(saved[i].get("product", "")),

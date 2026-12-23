@@ -20,6 +20,7 @@ var cards: Dictionary = {}             # card key -> canonical card
 var boosters: Dictionary = {}          # "pack:booster" -> booster
 var printings: Dictionary = {}         # printing key -> {set, card, rarity}
 var alias: Dictionary = {}             # "pack:card id" -> card key
+var banlists: Array = []               # [{id, date, limits: {card key: copies}}]
 
 var _by_name: Dictionary = {}          # normalized name -> card key
 var _rng := RandomNumberGenerator.new()
@@ -51,6 +52,7 @@ func reload() -> void:
 	boosters.clear()
 	printings.clear()
 	alias.clear()
+	banlists.clear()
 	_by_name.clear()
 
 	var root := packs_dir()
@@ -83,6 +85,7 @@ func reload() -> void:
 		packs.append(meta)
 	for meta in found:
 		_load_boosters(meta)
+		_load_banlists(meta)
 
 
 func _load_cards(meta: Dictionary) -> void:
@@ -179,6 +182,21 @@ func _load_boosters(meta: Dictionary) -> void:
 		b.erase("card_rarities")
 		b.erase("printings")
 		boosters[uid] = b
+
+
+func _load_banlists(meta: Dictionary) -> void:
+	var pid: String = meta["id"]
+	var data = _read_json(meta["_path"].path_join("banlists.json"))
+	if not data is Dictionary:
+		return
+	for l in data.get("banlists", []):
+		var limits := {}
+		for local_id in l.get("limits", {}):
+			var key := _resolve(pid, str(local_id))
+			if key != "":
+				limits[key] = int(l["limits"][local_id])
+		var id := str(l.get("id", ""))
+		banlists.append({"id": id, "date": str(l.get("date", Banlists.DATED.get(id, ""))), "limits": limits})
 
 
 ## Local card id -> canonical key: pack alias first, then a bare passcode.

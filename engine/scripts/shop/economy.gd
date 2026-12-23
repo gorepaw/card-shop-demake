@@ -74,3 +74,103 @@ static func simulate_day(state: ShopState, boosters: Dictionary, rng: RandomNumb
 		else:
 			state.today["left_" + d["reason"]] += 1
 	return state.close_day()
+
+
+# ------------------------------------------------------------------ singles & trade-ins
+
+const SELLER_CONDITIONS := {"nm": 0.40, "lp": 0.35, "mp": 0.15, "hp": 0.08, "dmg": 0.02}
+const OFFERS := [30, 50, 70]          # buylist offers, percent of market value
+
+
+## What kind of customer walks in. Singles shoppers need stock in the case;
+## sellers start showing up once a few sets are out.
+static func customer_kind(state: ShopState, rng: RandomNumberGenerator) -> String:
+	var r := rng.randf()
+	if r < 0.10 and state.day >= 3:
+		return "seller"
+	if r < 0.32 and not state.inventory.singles.is_empty():
+		return "singles"
+	return "packs"
+
+
+## A singles shopper picks something from the case. Mutates nothing.
+## {"action": "buy", "single": key, "price": p} or {"action": "leave", "reason": ...}
+static func decide_single(state: ShopState, catalog: Node, rng: RandomNumberGenerator) -> Dictionary:
+	var keys: Array = state.inventory.singles.keys()
+	if keys.is_empty():
+		return {"action": "leave", "reason": "empty"}
+	var date := state.date()
+	# Weighted by playability: people come in looking for good cards.
+	var weights: Array[float] = []
+	var total := 0.0
+	for k in keys:
+		var s := Inventory.parse_single(k)
+		var w := 1.0 + 2.0 * Market.playability(catalog.cards.get(s["card"], {}), Banlists.market_limit(catalog, s["card"], date))
+		weights.append(w)
+		total += w
+	var roll := rng.randf() * total
+	var pick: String = keys[-1]
+	for i in keys.size():
+		roll -= weights[i]
+		if roll <= 0.0:
+			pick = keys[i]
+			break
+	var card_key: String = Inventory.parse_single(pick)["card"]
+	var value := state.market.single_price(catalog, pick, date, Banlists.market_limit(catalog, card_key, date))
+	var asking := value * state.singles_markup / 100
+	var willing := int(value * rng.randf_range(0.8, 1.35))
+	if asking > willing or asking > rng.randi_range(300, 8000):
+		return {"action": "leave", "reason": "pricey" if asking > value else "browsing"}
+	return {"action": "buy", "single": pick, "price": asking}
+
+
+## Cards a seller brings in: a few pulls from released products, played-in.
+static func seller_cards(state: ShopState, catalog: Node, rng: RandomNumberGenerator) -> Array[Dictionary]:
+	var date := state.date()
+	var products: Array[String] = []
+	for uid in Distributor.available(catalog, date):
+		if not catalog.boosters[uid].get("fixed", false):
+			products.append(uid)
+	var out: Array[Dictionary] = []
+	if products.is_empty():
+		return out
+	var want := rng.randi_range(3, 8)
+	var guard := 0
+	while out.size() < want and guard < 20:
+		guard += 1
+		var uid: String = products[rng.randi_range(0, products.size() - 1)]
+		var pulls: Array[Dictionary] = catalog.open_booster(uid)
+		pulls.shuffle()
+		for p in pulls.slice(0, rng.randi_range(1, 3)):
+			p["edition"] = Distributor.edition_for(catalog.boosters[uid], GameDate.add_days(date, -rng.randi_range(0, 200)))
+			p["condition"] = _roll(SELLER_CONDITIONS, rng)
+			out.append(p)
+	return out.slice(0, want)
+
+
+static func cards_value(state: ShopState, catalog: Node, cards: Array) -> int:
+	var date := state.date()
+	var total := 0
+	for p in cards:
+		total += card_value(state, catalog, p, date)
+	return total
+
+
+## Market value of a pulled printing ({"card": card dict, "set", "rarity", "edition", "condition"}).
+static func card_value(state: ShopState, catalog: Node, p: Dictionary, date: String) -> int:
+	var key: String = p["card"]["key"]
+	var printing := {"set": p["set"], "card": key, "rarity": p["rarity"]}
+	return state.market.price(catalog, printing, p["edition"], p["condition"], date, Banlists.market_limit(catalog, key, date))
+
+
+static func accept_chance(offer_pct: int) -> float:
+	return clampf((offer_pct - 20) / 50.0, 0.05, 0.97)
+
+
+static func _roll(weights: Dictionary, rng: RandomNumberGenerator) -> String:
+	var r := rng.randf()
+	for k in weights:
+		r -= float(weights[k])
+		if r <= 0.0:
+			return k
+	return weights.keys()[-1]

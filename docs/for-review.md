@@ -1,0 +1,43 @@
+# Needs a decision from the maintainer
+
+Things the code works around for now but someone has to decide. Newest first.
+
+## Historical banlists
+The game uses the banlists from the user's WC2006 dump, mapped to dates by
+hand in `engine/scripts/core/banlists.gd` (`DATED`). The mapping is a guess:
+the ROM has no dates, and inferring them from set coverage is unreliable.
+The four unnamed lists in the dump are unused, so nothing is restricted
+before 2003-01. Options:
+- Keep the ROM lists and confirm the dates by hand.
+- Commit a curated banlist snapshot (passcode + limit + date, like
+  `packs/sets/`) and stop reading lists from the dump.
+
+## Printed cards missing from both ROMs
+87 printings in `packs/sets/` resolve to no local card. They are skipped when
+packs are opened. Options: leave them out, show a generic placeholder card,
+or ship original stand-in cards.
+
+## Structure deck contents
+The snapshot has no copy counts for structure decks, so fixed decks are not
+sealed products yet. They need hand-filling (passcode + count).
+
+## Set data source terms
+`packs/sets/` was built from a public card database's API (credited in
+`tools/data/README.md`). Its redistribution terms are unclear; the snapshot
+holds only historical facts, but confirm that's acceptable.
+
+## Default pack price
+`packs/default` (the 12 original cards used without a dump) still has an
+msrp of $1.00; most real boosters are $3.99 in the snapshot.
+
+## Duel engine toolchain
+The OcgDuel GDExtension needs a C++ compiler and SCons, neither installed.
+Options: Visual Studio Build Tools, or `pip install ziglang scons` (smaller,
+no installer). Needs an OK before installing anything.
+
+## Audio
+No sound yet. Needs a source: original chiptune, CC0 packs, or a contributor.
+
+## Story
+The campaign needs an outline: the protagonist's backstory, the named
+regulars, the arc across the release calendar.

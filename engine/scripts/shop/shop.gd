@@ -15,6 +15,11 @@ const PATIENCE_MIN := 45.0           # game minutes a customer waits in line
 const PRICE_STEP := 25               # cents; x4 holding L
 const OPEN_PACK_CHANCE := 0.35
 const PACING_ITEMS := ["1 week = 1 month (~48 weeks)", "Real calendar days (~1,400 days)"]
+const CASE_FRONT := Vector2(240, 158)
+const RARITY_ABBR := {
+	"common": "C", "short_print": "SP", "super_short_print": "SSP", "rare": "R", "super": "SR",
+	"parallel": "PR", "ultra": "UR", "gold": "GR", "secret": "ScR", "ultimate": "UtR", "ghost": "GhR",
+}
 
 var phase := Phase.TITLE
 var minute := float(START_MIN)
@@ -38,6 +43,9 @@ var _mode := ""
 var _ctx := 0
 var _ticker := ""
 var _ticker_time := 0.0
+var _after_view: Callable           # where the card viewer returns to
+var _list_keys: Array = []          # keys behind the current list menu
+var _seller: Customer               # customer whose cards are on the buylist
 
 
 func _ready() -> void:
@@ -79,6 +87,22 @@ func _dev_flags() -> void:
 					break
 	if Game.has_user_flag("--skip-to-open"):
 		minute = OPEN_MIN
+	if Game.has_user_flag("--fill-case"):
+		for key in Game.state.inventory.sealed.keys():
+			for n in mini(6, Inventory.count(Game.state.inventory.sealed, key)):
+				Game.state.inventory.open_sealed(key, Packs, Game.rng)
+	if Game.has_user_flag("--case"):
+		_menu_browse()
+	if Game.has_user_flag("--buylist"):
+		var c := Customer.new(Game.rng)
+		c.position = ShopLayout.queue_spot(0)
+		layout["sorted"].add_child(c)
+		customers.append(c)
+		c.tree_exited.connect(func(): customers.erase(c))
+		c.plan = {"kind": "seller", "action": "sell", "in_line": true,
+			"cards": Economy.seller_cards(Game.state, Packs, Game.rng)}
+		queue.append(c)
+		_menu_buylist(c)
 	if Game.has_user_flag("--open-pack"):
 		var keys: Array = Game.state.inventory.sealed.keys()
 		if not keys.is_empty():
@@ -192,9 +216,12 @@ func _describe(st: Dictionary) -> String:
 		"terminal":
 			return "Terminal: order stock, open packs, save"
 		"register":
-			return "Register: %d waiting  (Z: ring up)" % queue.size() if not queue.is_empty() else "Register: nobody waiting"
+			if queue.is_empty():
+				return "Register: nobody waiting"
+			var seller := "  (wants to sell)" if queue[0].plan.get("kind") == "seller" else ""
+			return "Register: %d waiting%s  (Z: ring up)" % [queue.size(), seller]
 		"singles":
-			return "Singles case: %d cards in stock" % Inventory.total(Game.state.inventory.singles)
+			return "Singles case: %d cards, markup %d%%  (Z: manage)" % [Inventory.total(Game.state.inventory.singles), Game.state.singles_markup]
 		"play_table":
 			return "Play area: duels arrive with the rules engine"
 	return ""
@@ -244,11 +271,17 @@ func _end_day() -> void:
 	phase = Phase.SUMMARY
 	_set_paused(true)
 	var date: String = Game.state.date()
+	var touched := {}
+	for bucket in [Game.state.inventory.singles, Game.state.inventory.deck]:
+		for k in bucket:
+			touched[Inventory.parse_single(k)["card"]] = true
+	Game.state.market.nightly(Game.rng, touched.keys())
 	var s: Dictionary = Game.state.close_day()
 	var lines := PackedStringArray([
 		"CLOSED  %s" % GameDate.pretty(date), "",
 		"Visitors        %d" % s["visitors"],
-		"Items sold      %d" % s["packs_sold"],
+		"Packs sold      %d   Singles sold %d" % [s["packs_sold"], s["singles_sold"]],
+		"Cards bought    %d" % s["cards_bought"],
 		"Revenue         %s" % GameDate.money(s["revenue"]),
 		"Spent (+rent)   %s" % GameDate.money(s["spent"]),
 		"Walked out: empty %d  pricey %d  line %d" % [s["left_empty"], s["left_pricey"], s["left_waiting"]],
@@ -290,12 +323,51 @@ func _spawn_customer() -> void:
 	customers.append(c)
 	c.tree_exited.connect(func(): customers.erase(c))
 	Game.state.today["visitors"] += 1
+	var kind := Economy.customer_kind(Game.state, Game.rng)
+	c.plan = {"kind": kind}
+	match kind:
+		"singles":
+			c.walk([ShopLayout.DOOR_IN, Vector2(CASE_FRONT.x, ShopLayout.EXIT_Y), CASE_FRONT], _on_at_case)
+			return
+		"seller":
+			var cards := Economy.seller_cards(Game.state, Packs, Game.rng)
+			if not cards.is_empty():
+				c.plan["cards"] = cards
+				c.plan["action"] = "sell"
+				_join_queue(c, [ShopLayout.DOOR_IN, Vector2(ShopLayout.QUEUE_LANE_X, ShopLayout.QUEUE_Y)])
+				return
+			c.plan["kind"] = "packs"
 	var browse := Vector2(Game.rng.randf_range(40, 260), ShopLayout.AISLE_Y)
 	c.walk([ShopLayout.DOOR_IN, Vector2(ShopLayout.DOOR_IN.x, ShopLayout.AISLE_Y), browse], _on_browsed)
 
 
+func _on_at_case(c: Customer) -> void:
+	c.face("up")
+	var plan := Economy.decide_single(Game.state, Packs, Game.rng)
+	plan["kind"] = "singles"
+	c.plan = plan
+	if plan["action"] == "buy":
+		Inventory.take(Game.state.inventory.singles, plan["single"], 1)   # reserved
+		c.say("!")
+		_join_queue(c, [Vector2(ShopLayout.QUEUE_LANE_X, CASE_FRONT.y), Vector2(ShopLayout.QUEUE_LANE_X, ShopLayout.QUEUE_Y)])
+	else:
+		var reason: String = plan["reason"]
+		Game.state.today["left_" + reason] += 1
+		c.say({"empty": "...", "pricey": "$$?!", "browsing": "hmm"}[reason])
+		_leave(c, true)
+
+
+func _join_queue(c: Customer, via: Array) -> void:
+	queue.append(c)
+	c.patience = PATIENCE_MIN
+	var pts: Array = via.duplicate()
+	pts.append(ShopLayout.queue_spot(queue.find(c)))
+	c.walk(pts, _on_in_line)
+
+
 func _on_browsed(c: Customer) -> void:
 	var plan := Economy.decide(Game.state, Packs.boosters, Game.rng)
+	plan["kind"] = "packs"
 	if plan["action"] == "buy":
 		plan["qty"] = Game.state.take_from_shelf(plan["shelf"], plan["qty"])
 		plan["product"] = Game.state.shelves[plan["shelf"]]["product"]
@@ -308,14 +380,11 @@ func _on_at_shelf(c: Customer) -> void:
 	c.face("up")
 	if c.plan["action"] == "buy":
 		c.say("!" if c.plan["qty"] == 1 else "!!")
-		queue.append(c)
-		c.patience = PATIENCE_MIN
-		c.walk([
+		_join_queue(c, [
 			Vector2(c.position.x, ShopLayout.AISLE_Y),
 			Vector2(ShopLayout.QUEUE_LANE_X, ShopLayout.AISLE_Y),
 			Vector2(ShopLayout.QUEUE_LANE_X, ShopLayout.QUEUE_Y),
-			ShopLayout.queue_spot(queue.find(c)),
-		], _on_in_line)
+		])
 	else:
 		var reason: String = c.plan["reason"]
 		Game.state.today["left_" + reason] += 1
@@ -344,8 +413,18 @@ func _serve() -> void:
 	if queue.is_empty() or not queue[0].plan.get("in_line", false):
 		say("Nobody's at the register.")
 		return
-	var c: Customer = queue.pop_front()
+	var c: Customer = queue.front()
 	var plan := c.plan
+	if plan["kind"] == "seller":
+		_menu_buylist(c)
+		return
+	queue.pop_front()
+	if plan["kind"] == "singles":
+		Game.state.record_single_sale(plan["price"])
+		_float_text("+" + GameDate.money(plan["price"]), Vector2(318, 112))
+		_leave(c, true)
+		_reflow_queue()
+		return
 	Game.state.record_sale(plan["qty"], plan["price"])
 	_float_text("+" + GameDate.money(plan["qty"] * plan["price"]), Vector2(318, 112))
 	var uid: String = Inventory.split_sealed(plan["product"])[0]
@@ -366,11 +445,15 @@ func _serve() -> void:
 func _give_up(c: Customer) -> void:
 	queue.erase(c)
 	Game.state.today["left_waiting"] += 1
-	var shelf: Dictionary = Game.state.shelves[c.plan["shelf"]]
-	if shelf["product"] == c.plan["product"]:
-		shelf["count"] += c.plan["qty"]
-	else:
-		Inventory.add(Game.state.inventory.sealed, c.plan["product"], c.plan["qty"])
+	match c.plan["kind"]:
+		"singles":
+			Inventory.add(Game.state.inventory.singles, c.plan["single"], 1)
+		"packs":
+			var shelf: Dictionary = Game.state.shelves[c.plan["shelf"]]
+			if shelf["product"] == c.plan["product"]:
+				shelf["count"] += c.plan["qty"]
+			else:
+				Inventory.add(Game.state.inventory.sealed, c.plan["product"], c.plan["qty"])
 	c.say("ugh..", 1.6)
 	_leave(c, true)
 	_reflow_queue()
@@ -420,7 +503,7 @@ func _on_interact(point: Vector2) -> void:
 		"shelf": _menu_shelf(st["index"])
 		"terminal": _menu_terminal()
 		"register": _serve()
-		"singles": say("Selling singles from the case is coming next.")
+		"singles": _menu_case()
 		"play_table": say("No duels yet: the rules engine lands in M3.")
 
 
@@ -514,14 +597,113 @@ func _open_pack(key: String) -> void:
 	var pulls := Game.state.inventory.open_sealed(key, Packs, Game.rng)
 	if pulls.is_empty():
 		return
+	_view(_product_label(key), pulls, func(): _menu_open_pack(true))
+
+
+func _view(title: String, pulls: Array, after: Callable) -> void:
 	menu.hide()
 	_set_paused(true)
 	_mode = "viewing"
-	card_view.show_pulls(_product_label(key), pulls)
+	_after_view = after
+	card_view.show_pulls(title, pulls)
 
 
 func _on_card_view_closed() -> void:
-	_menu_open_pack(true)
+	if _after_view.is_valid():
+		_after_view.call()
+
+
+# ------------------------------------------------------------------ singles & buylist
+
+func _single_value(key: String) -> int:
+	var card_key: String = Inventory.parse_single(key)["card"]
+	var date: String = Game.state.date()
+	return Game.state.market.single_price(Packs, key, date, Banlists.market_limit(Packs, card_key, date))
+
+
+func _single_label(key: String, price: int) -> String:
+	var s := Inventory.parse_single(key)
+	var name := str(Packs.cards.get(s["card"], {}).get("name", "?"))
+	if name.length() > 17:
+		name = name.substr(0, 16) + "."
+	return "%s %s %s %s %s" % [name, RARITY_ABBR.get(s["rarity"], "?"), "1st" if s["edition"] == "1st" else "Unl",
+		str(s["condition"]).to_upper(), GameDate.money(price)]
+
+
+func _printing_for_view(key: String) -> Dictionary:
+	var s := Inventory.parse_single(key)
+	var number := str(Packs.printings.get("%s|%s|%s" % [s["set"], s["card"], s["rarity"]], {}).get("number", ""))
+	return {"card": Packs.cards.get(s["card"], {"name": "?"}), "rarity": s["rarity"], "set": s["set"],
+		"number": number, "edition": s["edition"], "condition": s["condition"]}
+
+
+func _menu_case(keep := false) -> void:
+	var n := Inventory.total(Game.state.inventory.singles)
+	_open_menu("case", "SINGLES CASE", PackedStringArray([
+		"Browse case (%d)" % n, "Markup: %d%% of market  </>" % Game.state.singles_markup, "Done"]), keep)
+
+
+func _menu_browse(keep := false) -> void:
+	var priced := []
+	for k in Game.state.inventory.singles:
+		priced.append([_single_value(k), k])
+	priced.sort_custom(func(a, b): return a[0] > b[0])
+	_list_keys = priced.map(func(x): return x[1])
+	var items := PackedStringArray()
+	for x in priced:
+		var count := Inventory.count(Game.state.inventory.singles, x[1])
+		items.append(_single_label(x[1], x[0] * Game.state.singles_markup / 100) + ("" if count == 1 else " x%d" % count))
+	if items.is_empty():
+		say("The case is empty. Open packs or buy collections.")
+		_menu_case(true)
+		return
+	_open_menu("browse", "CASE (asking price)", items, keep)
+
+
+func _menu_single(key: String) -> void:
+	_list_keys = [key]
+	var name := str(Packs.cards.get(Inventory.parse_single(key)["card"], {}).get("name", "?"))
+	_open_menu("single", name.substr(0, 28), PackedStringArray([
+		"View card", "Move to my deck", "Market value: %s" % GameDate.money(_single_value(key)), "Back"]))
+
+
+func _menu_buylist(c: Customer, keep := false) -> void:
+	_seller = c
+	var cards: Array = c.plan["cards"]
+	var value := Economy.cards_value(Game.state, Packs, cards)
+	c.plan["value"] = value
+	var items := PackedStringArray()
+	for pct in Economy.OFFERS:
+		items.append("Offer %d%%: %s" % [pct, GameDate.money(value * pct / 100)])
+	items.append_array(["Look at the cards", "No thanks"])
+	_open_menu("buylist", "BUYING %d cards, value %s" % [cards.size(), GameDate.money(value)], items, keep)
+
+
+func _resolve_buylist(i: int) -> void:
+	var c := _seller
+	var cards: Array = c.plan["cards"]
+	if i < Economy.OFFERS.size():
+		var cost: int = int(c.plan["value"]) * Economy.OFFERS[i] / 100
+		if cost > Game.state.cash:
+			say("Not enough cash for that offer.")
+			_menu_buylist(c, true)
+			return
+		if Game.rng.randf() < Economy.accept_chance(Economy.OFFERS[i]):
+			Game.state.record_buy(cost, cards.size())
+			for p in cards:
+				Inventory.add(Game.state.inventory.singles,
+					Inventory.single_key(p["set"], p["card"]["key"], p["rarity"], p["edition"], p["condition"]), 1)
+			c.say("deal!")
+			say("Bought %d cards for %s. They're in the case." % [cards.size(), GameDate.money(cost)])
+		else:
+			c.say("no way")
+			say("They turned down %d%%." % Economy.OFFERS[i])
+	else:
+		c.say("ok...")
+	queue.erase(c)
+	_leave(c, true)
+	_reflow_queue()
+	_close_menu()
 
 
 func _on_chosen(i: int) -> void:
@@ -582,6 +764,26 @@ func _on_chosen(i: int) -> void:
 			_menu_order(true)
 		"open":
 			_open_pack(Game.state.inventory.sealed.keys()[i])
+		"case":
+			match i:
+				0: _menu_browse()
+				2: _close_menu()
+		"browse":
+			_menu_single(_list_keys[i])
+		"single":
+			var key: String = _list_keys[0]
+			match i:
+				0: _view("SINGLE", [_printing_for_view(key)], func(): _menu_single(key))
+				1:
+					Game.state.inventory.move_to_deck(key)
+					say("Moved to your deck pool.")
+					_menu_browse(true)
+				3: _menu_browse(true)
+		"buylist":
+			if i == Economy.OFFERS.size():
+				_view("THEIR CARDS", _seller.plan["cards"], func(): _menu_buylist(_seller, true))
+			else:
+				_resolve_buylist(i)
 
 
 func _on_cancelled() -> void:
@@ -589,11 +791,18 @@ func _on_cancelled() -> void:
 		"shelf", "terminal": _close_menu()
 		"pick": _menu_shelf(_ctx, true)
 		"order", "open": _menu_terminal(true)
+		"case", "buylist": _close_menu()
+		"browse": _menu_case(true)
+		"single": _menu_browse(true)
 		"pacing": _show_title()
 		"difficulty": _open_menu("pacing", "HOW SHOULD TIME PASS?", PackedStringArray(PACING_ITEMS))
 
 
 func _on_adjusted(i: int, delta: int) -> void:
+	if _mode == "case" and i == 1:
+		Game.state.singles_markup = clampi(Game.state.singles_markup + delta * 10, 50, 300)
+		_menu_case(true)
+		return
 	if _mode != "shelf" or i != 1 or Game.state.shelves[_ctx]["product"] == "":
 		return
 	var step := PRICE_STEP * (4 if Input.is_action_pressed("gba_l") else 1)
