@@ -28,6 +28,8 @@ func _ready() -> void:
 ##   --screenshot=<png path>  --screenshot-delay=<seconds>  --new-game  --day=<n>
 ##   (shop.gd: --stock-shelves --skip-to-open --terminal --open-pack --fill-case
 ##    --case --buylist --deck --deck-add --renovate --growth --speed=<x>
+##    --field (board preview) --duel (practice duel; needs --day past the
+##    first set, uses a generated deck if yours is not legal)
 ##    --auto-days=<n>: play n days unattended, print each summary, quit)
 func has_user_flag(flag: String) -> bool:
 	return OS.get_cmdline_user_args().has(flag)

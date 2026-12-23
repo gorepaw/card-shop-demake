@@ -21,6 +21,9 @@ extends Control
 
 signal inspect(card: Dictionary)
 signal closed
+## Duel mode: A on a zone or hand card, and Start/B for the phase menu.
+signal picked(loc: Dictionary)
+signal menu_requested
 
 const ZONE := Vector2(24, 32)
 const GAP := 4.0
@@ -39,6 +42,8 @@ const KIND_FRAME := {"normal": Color("d8b060"), "effect": Color("c86830"), "fusi
 	"ritual": Color("5878c8"), "spell": Color("30a088"), "trap": Color("b04878")}
 
 var state: Dictionary = {}
+## In a live duel A picks (see `picked`) and B doesn't leave the field.
+var duel_mode := false
 var _rows := ["opp_spells", "opp_monsters", "monsters", "spells", "hand"]
 var _row := 2
 var _col := 0
@@ -56,6 +61,24 @@ func show_state(s: Dictionary) -> void:
 	_col = 0
 	show()
 	queue_redraw()
+
+
+## New state from the same duel: keeps the cursor where it is.
+func update_state(s: Dictionary) -> void:
+	state = s
+	_col = clampi(_col, 0, maxi(_row_len(_rows[_row]) - 1, 0))
+	queue_redraw()
+
+
+## The cursor as an engine location: {controller, location, sequence}.
+## The rival's rows are mirrored, so their zone 1 is on your right.
+func cursor_loc() -> Dictionary:
+	match _rows[_row]:
+		"hand": return {"controller": 0, "location": 0x02, "sequence": _col}
+		"monsters": return {"controller": 0, "location": 0x04, "sequence": _col}
+		"spells": return {"controller": 0, "location": 0x08, "sequence": _col}
+		"opp_monsters": return {"controller": 1, "location": 0x04, "sequence": 4 - _col}
+		_: return {"controller": 1, "location": 0x08, "sequence": 4 - _col}
 
 
 # ------------------------------------------------------------------ drawing
@@ -465,9 +488,14 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event.is_action_pressed("ui_down"):
 		_row = mini(_row + 1, _rows.size() - 1)
 	elif event.is_action_pressed("gba_a"):
-		var card := selected_card()
-		if not card.is_empty():
-			inspect.emit(card)
+		if duel_mode:
+			picked.emit(cursor_loc())
+		else:
+			var card := selected_card()
+			if not card.is_empty():
+				inspect.emit(card)
+	elif duel_mode and (event.is_action_pressed("gba_b") or event.is_action_pressed("gba_start")):
+		menu_requested.emit()
 	elif event.is_action_pressed("gba_b"):
 		hide()
 		closed.emit()

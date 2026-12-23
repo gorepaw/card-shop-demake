@@ -43,6 +43,7 @@ var hint: Label
 var menu: MenuList
 var card_view: CardView
 var duel_field: DuelField
+var duel_screen: DuelScreen
 var info_panel: PanelContainer
 var info_label: Label
 
@@ -142,6 +143,12 @@ func _dev_flags() -> void:
 		_menu_deck_add()
 	if Game.has_user_flag("--field"):
 		_show_field_preview()
+	if Game.has_user_flag("--duel"):
+		# dev: your deck if it's legal, else a generated one
+		var mine := DeckBuilder.from_inventory(Packs, Game.state.inventory.deck)
+		if not _deck_status()["ok"]:
+			mine = DeckBuilder.build(Packs, Game.state.date(), "competitive", Game.rng)
+		_start_duel(mine)
 	if Game.has_user_flag("--buylist"):
 		var c := Customer.new(Game.rng)
 		c.position = ShopLayout.queue_spot(0)
@@ -186,6 +193,15 @@ func _build_ui() -> void:
 	duel_field.closed.connect(func(): _menu_table(true))
 	duel_field.hide()
 	root.add_child(duel_field)
+	duel_screen = DuelScreen.new()
+	duel_screen.message.connect(say)
+	duel_screen.inspect.connect(func(card):
+		_view("CARD", [{"card": card, "rarity": "", "number": ""}], func():
+			_mode = "duel"
+			duel_screen.resume()))
+	duel_screen.finished.connect(_on_duel_finished)
+	duel_screen.hide()
+	root.add_child(duel_screen)
 
 	var foot := ColorRect.new()
 	foot.color = Color("201828e8")
@@ -247,6 +263,9 @@ func _update_hint(delta: float) -> void:
 		hint.add_theme_color_override("font_color", UITheme.C_HUD_GOLD)
 		return
 	hint.add_theme_color_override("font_color", UITheme.C_HUD)
+	if duel_screen and duel_screen.visible:
+		hint.text = duel_screen.status
+		return
 	if phase != Phase.DAY:
 		hint.text = ""
 		return
@@ -1120,7 +1139,7 @@ func _menu_table(keep := false) -> void:
 	var st := _deck_status()
 	_open_menu("table", "PLAY TABLE  deck %s" % _deck_counts_label(st), PackedStringArray([
 		"My deck (%d)" % Inventory.total(Game.state.inventory.deck), "Add cards from case",
-		"Check deck", "Duel field preview", "Done"]), keep)
+		"Check deck", "Practice duel" if _engine_ready() else "Duel field preview", "Done"]), keep)
 
 
 func _menu_deck(keep := false) -> void:
@@ -1199,6 +1218,47 @@ func _show_field_preview() -> void:
 	_set_paused(true)
 	duel_field.show_state(DuelField.preview_state(pool, Game.rng))
 	say("Preview only: duels arrive with the rules engine. Z: inspect  X: leave")
+
+
+func _engine_ready() -> bool:
+	return ClassDB.class_exists("OcgDuel") and _engine_data().has_scripts()
+
+
+var _ed: EngineData
+func _engine_data() -> EngineData:
+	if _ed == null:
+		_ed = EngineData.new(Packs)
+	return _ed
+
+
+func _practice_duel() -> void:
+	var st := _deck_status()
+	if not st["ok"]:
+		say("Your deck isn't legal yet: %s" % ("; ".join(st["problems"]) if not st["problems"].is_empty()
+			else "it needs %d+ cards." % DeckRules.MAIN_MIN))
+		return
+	_start_duel(DeckBuilder.from_inventory(Packs, Game.state.inventory.deck))
+
+
+## A practice duel against a generated deck from cards released by today.
+func _start_duel(mine: Dictionary) -> void:
+	var rival := DeckBuilder.build(Packs, Game.state.date(), "casual", Game.rng)
+	if mine["main"].size() < DeckRules.MAIN_MIN or rival["main"].size() < DeckRules.MAIN_MIN:
+		say("Not enough cards are out yet for a duel.")
+		return
+	var s := DuelSession.new()
+	if not s.start(_engine_data(), Packs, [mine, rival], Game.rng.randi()):
+		say("The rules engine isn't available in this build.")
+		return
+	menu.hide()
+	_mode = "duel"
+	_set_paused(true)
+	duel_screen.begin(s)
+
+
+func _on_duel_finished(winner: int) -> void:
+	say(["You won the practice duel.", "You lost the practice duel.", "The duel ended in a draw."][clampi(winner, 0, 2)])
+	_menu_table(true)
 
 
 func _on_field_inspect(card: Dictionary) -> void:
@@ -1308,7 +1368,7 @@ func _on_chosen(i: int) -> void:
 				0: _menu_deck()
 				1: _menu_deck_add()
 				2: _say_deck_check()
-				3: _show_field_preview()
+				3: _practice_duel() if _engine_ready() else _show_field_preview()
 				4: _close_menu()
 		"deck":
 			_menu_deck_card(_list_keys[i])
