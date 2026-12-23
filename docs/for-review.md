@@ -30,6 +30,13 @@ holds only historical facts, but confirm that's acceptable.
 `packs/default` (the 12 original cards used without a dump) still has an
 msrp of $1.00; most real boosters are $3.99 in the snapshot.
 
+## Export templates
+Godot export templates for 4.8 aren't installed, so no builds have been made
+(about 1 GB from the official Godot site). Until they are: the native file
+picker on the title screen is untested (drag-and-drop and the import itself
+are tested), and bundling packs/default + packs/sets into exports isn't
+written yet.
+
 ## Duel engine toolchain
 The OcgDuel GDExtension needs a C++ compiler and SCons, neither installed.
 Options: Visual Studio Build Tools, or `pip install ziglang scons` (smaller,

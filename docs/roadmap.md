@@ -29,7 +29,8 @@ cards later restricted). Price guide at the terminal. Accessories (sleeves,
 deck boxes, binders, playmats). Named regulars (placeholder cast): visits,
 loyalty, wishlist cards they pay over market for, talk to customers with Z,
 loyal regulars always play locals. Tests in engine/tests/.
-Next: in-game importer, story, regulars' decks once duels exist.
+Balance pass from a 60-day autopilot sim; cozy safety net; pre-orders.
+Next: story, regulars' decks once duels exist.
 
 - Single-screen shop: shelves, counter, stockroom
 - Buy boosters wholesale, stock shelves, set prices
@@ -40,9 +41,12 @@ Next: in-game importer, story, regulars' decks once duels exist.
 ## M2: Local packs from user dumps (mostly done)
 Done: WC2006 + EDS extractors, `importer.py build`, catalog merge by passcode
 (2,189 cards), committed real-set snapshot (44 products, 3,408 printings).
-Next: port extraction to GDScript (in-game importer for web/Android); decide
-how to present the 87 printed cards neither ROM contains; hand-fill structure
-deck contents.
+In-game importer (GDScript port, output identical to the Python tool):
+title screen "Import game data" or drop a dump on the window; packs go to
+user://packs/. Next: bundle packs/default + packs/sets into exports (an
+EditorExportPlugin adding them under res://packs), web file picking (JS
+bridge), decide how to present the 87 printed cards neither ROM contains;
+hand-fill structure deck contents.
 
 - Map EDS layout: card table, names, stats, passcodes, art tiles/palettes
 - Map WC2006 layout, merge by passcode
