@@ -39,18 +39,18 @@ signing passwords. Ours holds none: commit it, or keep it local?
 ## Audio
 No sound yet. Needs a source: original chiptune, CC0 packs, or a contributor.
 
-## Story and the regulars' cast
-The campaign needs an outline: the protagonist's backstory, the named
-regulars, the arc across the release calendar. Six placeholder regulars
-exist in `engine/scripts/shop/regulars.gd` (two kids, two competitive
-players, a collector, a parent) with one-line personalities. Their names,
-looks and lines are stand-ins: replace or confirm them.
+## Regulars' names and archetype picks
+Story and a named cast are off for now (2026-12-23): the game is about the
+shop. Six regulars remain in `engine/scripts/shop/regulars.gd`, each a tier
+plus three favourite archetypes. Their names, looks and lines are
+placeholders. Confirm or change them, and the archetype list in
+`engine/scripts/duel/archetypes.gd`.
 
 ## Duel stakes
 Duels with customers currently have small, fixed rewards: a regular gains
 3 loyalty from any duel, and a win adds 1 reputation. No money or cards
 change hands. Options: keep it friendly like this, add ante or prize cards,
-or tie rewards to story beats. Kids play randomly, casual players blunder
+or tie them to event results. Kids play randomly, casual players blunder
 35% of the time, competitive 10%, rivals never (`DuelSession.BLUNDER`).
 
 ## Web and Android duels

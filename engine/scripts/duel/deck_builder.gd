@@ -13,7 +13,10 @@ const SHARPNESS := {"kid": 0.0, "casual": 1.0, "collector": 1.0, "competitive": 
 
 
 ## {"main": [int passcode], "extra": []} or empty arrays if the pool is too small.
-static func build(catalog: Node, date: String, tier: String, rng: RandomNumberGenerator) -> Dictionary:
+## With an archetype (see Archetypes), a share of each kind's slots goes to
+## cards that fit it: most of the monsters for a type deck, about half of
+## every kind for an effect deck.
+static func build(catalog: Node, date: String, tier: String, rng: RandomNumberGenerator, archetype := "") -> Dictionary:
 	var restricted := Banlists.ever_restricted(catalog)
 	var by_kind := {"monster": [], "spell": [], "trap": []}
 	for k in Events.released_cards(catalog, date):
@@ -24,31 +27,46 @@ static func build(catalog: Node, date: String, tier: String, rng: RandomNumberGe
 		if not by_kind.has(kind) or not _playable(c):
 			continue
 		by_kind[kind].append(k)
+	var arch: Dictionary = Archetypes.ALL.get(archetype, {})
+	var type_deck := arch.has("races") or arch.has("types")
 	var copies := {}
 	var main: Array[int] = []
 	for kind in MIX:
 		var pool: Array = by_kind[kind]
-		var weights := pool.map(func(k): return _weight(catalog, k, date, tier, restricted))
 		var want: int = MIX[kind]
-		var guard := 0
-		while want > 0 and guard < 2000:
-			guard += 1
-			var k := _pick(pool, weights, rng)
-			if k == "":
-				break
-			var limit := Banlists.limit(catalog, k, date)
-			var have := int(copies.get(k, 0))
-			if have >= limit:
-				continue
-			# competitive decks run playsets of good cards; others spread out
-			var n := mini(mini(limit - have, want), rng.randi_range(1, 3) if tier in ["competitive", "rival"] else 1)
-			for i in n:
-				main.append(int(k))
-			copies[k] = have + n
-			want -= n
+		if not arch.is_empty():
+			var share := (0.75 if kind == "monster" else 0.25) if type_deck else 0.5
+			var fitting := pool.filter(func(k): return Archetypes.fits(archetype, catalog.cards[k]))
+			want -= _fill(catalog, fitting, roundi(want * share), date, tier, restricted, rng, copies, main)
+		want -= _fill(catalog, pool, want, date, tier, restricted, rng, copies, main)
 	if main.size() < SIZE:
 		return {"main": [], "extra": []}
 	return {"main": main, "extra": []}
+
+
+## Adds up to `want` cards from `pool` to `main`, weighted by tier and within
+## banlist limits. Returns how many were added.
+static func _fill(catalog: Node, pool: Array, want: int, date: String, tier: String, restricted: Dictionary,
+		rng: RandomNumberGenerator, copies: Dictionary, main: Array[int]) -> int:
+	var weights := pool.map(func(k): return _weight(catalog, k, date, tier, restricted))
+	var added := 0
+	var guard := 0
+	while added < want and guard < 2000:
+		guard += 1
+		var k := _pick(pool, weights, rng)
+		if k == "":
+			break
+		var limit := Banlists.limit(catalog, k, date)
+		var have := int(copies.get(k, 0))
+		if have >= limit:
+			continue
+		# competitive decks run playsets of good cards; others spread out
+		var n := mini(mini(limit - have, want - added), rng.randi_range(1, 3) if tier in ["competitive", "rival"] else 1)
+		for i in n:
+			main.append(int(k))
+		copies[k] = have + n
+		added += n
+	return added
 
 
 ## Main-deck cards a simple opponent can use: no fusions (extra deck) or
@@ -90,7 +108,7 @@ static func _pick(pool: Array, weights: Array, rng: RandomNumberGenerator) -> St
 static func for_regular(catalog: Node, state: ShopState, id: String) -> Dictionary:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash("%s|%s" % [id, state.date().substr(0, 7)])
-	return build(catalog, state.date(), Regulars.CAST[id]["tier"], rng)
+	return build(catalog, state.date(), Regulars.CAST[id]["tier"], rng, Regulars.archetype(catalog, state, id))
 
 
 ## A sealed deck from a pool of card keys (what someone opened): the

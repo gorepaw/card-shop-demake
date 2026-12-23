@@ -458,13 +458,15 @@ func _join_locals() -> void:
 	for id in Regulars.ids():
 		if Regulars.CAST[id]["tier"] in ["competitive", "kid"] and Regulars.is_loyal(Game.state, id):
 			opps.append({"name": Regulars.CAST[id]["name"], "tier": Regulars.CAST[id]["tier"], "regular": id,
+				"archetype": Regulars.archetype(Packs, Game.state, id),
 				"deck": DeckBuilder.for_regular(Packs, Game.state, id)})
 	RandomAgent._shuffle(opps, Game.rng)
 	while opps.size() < LOCALS_ROUNDS:
 		var r := Game.rng.randf()
 		var tier := "competitive" if r < 0.3 else ("kid" if r < 0.5 else "casual")
-		opps.append({"name": "Player %d" % (opps.size() + 1), "tier": tier, "regular": "",
-			"deck": DeckBuilder.build(Packs, Game.state.date(), tier, Game.rng)})
+		var arch := Archetypes.random(Packs, Game.state.date(), Game.rng)
+		opps.append({"name": "Player %d" % (opps.size() + 1), "tier": tier, "regular": "", "archetype": arch,
+			"deck": DeckBuilder.build(Packs, Game.state.date(), tier, Game.rng, arch)})
 	_locals = {"round": 0, "wins": 0, "losses": 0, "opps": opps.slice(0, LOCALS_ROUNDS)}
 	_next_locals_round()
 
@@ -475,7 +477,9 @@ func _next_locals_round() -> void:
 		return
 	var opp: Dictionary = _locals["opps"][_locals["round"]]
 	_locals["round"] += 1
-	say("Locals round %d: vs %s" % [_locals["round"], opp["name"]])
+	var arch: String = opp.get("archetype", "")
+	say("Locals round %d: vs %s%s" % [_locals["round"], opp["name"],
+		" (%s deck)" % Archetypes.label(arch) if arch != "" else ""])
 	var mine: Dictionary = _locals.get("mine", DeckBuilder.from_inventory(Packs, Game.state.inventory.deck))
 	if not _start_duel(mine, opp["deck"],
 			{"name": opp["name"], "tier": opp["tier"], "regular": opp["regular"], "locals": true,
@@ -813,7 +817,11 @@ func _chat(c: Customer) -> void:
 	if want != "":
 		say("%s: \"Looking for %s. I'd pay over market.\"" % [name, _card_name(want, 24)])
 	else:
-		say("%s: \"%s\"" % [name, Regulars.line(id, "greet", Game.rng)])
+		var arch := Regulars.archetype(Packs, Game.state, id)
+		if arch != "" and Game.rng.randf() < 0.4:
+			say("%s: \"I'm running a %s deck these days.\"" % [name, Archetypes.label(arch)])
+		else:
+			say("%s: \"%s\"" % [name, Regulars.line(id, "greet", Game.rng)])
 
 
 func _on_interact(point: Vector2) -> void:
@@ -1380,6 +1388,9 @@ func _start_duel(mine: Dictionary, rival_deck := {}, opponent := {}) -> bool:
 		say("The rules engine isn't available in this build.")
 		return false
 	_opponent = opponent
+	var arch: String = opponent.get("archetype", "")
+	if arch != "" and not opponent.get("locals", false):
+		say("%s is playing a %s deck." % [opponent.get("name", "Rival"), Archetypes.label(arch)])
 	menu.hide()
 	_mode = "duel"
 	_set_paused(true)
@@ -1395,10 +1406,13 @@ func _challenge(c: Customer) -> void:
 	if id != "":
 		opponent["name"] = Regulars.CAST[id]["name"]
 		opponent["tier"] = Regulars.CAST[id]["tier"]
+		opponent["archetype"] = Regulars.archetype(Packs, Game.state, id)
 		deck = DeckBuilder.for_regular(Packs, Game.state, id)
 	else:
 		opponent["name"] = "Customer"
 		opponent["tier"] = "kid" if Game.rng.randf() < 0.4 else "casual"
+		opponent["archetype"] = Archetypes.random(Packs, Game.state.date(), Game.rng)
+		deck = DeckBuilder.build(Packs, Game.state.date(), opponent["tier"], Game.rng, opponent["archetype"])
 	_start_duel(DeckBuilder.from_inventory(Packs, Game.state.inventory.deck), deck, opponent)
 
 

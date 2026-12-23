@@ -49,7 +49,9 @@ fast forward, hold A while changing prices for bigger steps. Gamepads work too.
 - Simulated market: prices by rarity, playability, dated banlists, edition,
   condition, hype and print status, moved by monthly national results.
 - Locals and sealed nights, staff (clerk, stocker), renovations.
-- Named regulars (placeholder cast) with loyalty and wishlists.
+- Regulars with loyalty, wishlists and decks built around mechanical
+  archetypes (monster type, attribute, effect style) that open up as sets
+  release.
 - Deck building from the shop's own cards, legal by the banlist of the day.
 - Duels on a full field (Goat-format rules): practice at the play table,
   challenge customers, or play in your own locals and sealed nights.

@@ -26,11 +26,11 @@ dev save. Events at the terminal: locals (entry fee, seats, backroom prize
 support) and sealed nights; release-week crowds; monthly national results
 that spike the winning deck's cards (playability plus a hindsight bonus for
 cards later restricted). Price guide at the terminal. Accessories (sleeves,
-deck boxes, binders, playmats). Named regulars (placeholder cast): visits,
+deck boxes, binders, playmats). Regulars: visits,
 loyalty, wishlist cards they pay over market for, talk to customers with Z,
 loyal regulars always play locals. Tests in engine/tests/.
 Balance pass from a 60-day autopilot sim; cozy safety net; pre-orders.
-Next: story, regulars' decks once duels exist.
+Regulars' decks arrived with M3 (archetypes).
 
 - Single-screen shop: shelves, counter, stockroom
 - Buy boosters wholesale, stock shelves, set prices
@@ -88,8 +88,15 @@ Done:
   of the event's packs (the pulls are yours) and play a deck built from
   them against decks from the same product.
 
+- Deck archetypes (engine/scripts/duel/archetypes.gd), defined only by
+  mechanics: monster type, attribute, card type and effect-category bits
+  from engine data. An archetype opens once 12 playable matching cards are
+  out. Regulars each like a few and play the first one open, so their
+  decks change as sets release; competitive regulars wish for their
+  archetype's best cards. Crowd challengers and locals players get a
+  random open archetype.
+
 Next:
-- Signature decks for the story cast (needs the cast, see for-review)
 - Duel screen: the dump's command icons and YES/NO prompts in menus
 
 ## M4: Shop meets duels
