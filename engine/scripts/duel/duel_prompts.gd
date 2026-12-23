@@ -15,6 +15,12 @@ extends RefCounted
 var session: DuelSession
 
 
+## Yes/No items; the dump's YES/NO graphics stand in for the words.
+static func _yes_no() -> Array:
+	return [{"label": "Yes", "response": OcgResponses.yes_no(true), "icon": "prompt_yes", "art": true, "art_only": true},
+		{"label": "No", "response": OcgResponses.yes_no(false), "icon": "prompt_no", "art": true, "art_only": true}]
+
+
 func _init(p_session: DuelSession) -> void:
 	session = p_session
 
@@ -63,7 +69,7 @@ static func reachable(c: Dictionary) -> bool:
 ## [{label, response, card}] for every card command in an idle/battle prompt.
 func _card_commands(m: Dictionary) -> Array:
 	var out := []
-	var add := func(list_name: String, kind: int, label: String, battle: bool) -> void:
+	var add := func(list_name: String, kind: int, label: String, battle: bool, icon: String) -> void:
 		var list: Array = m.get(list_name, [])
 		var counts := {}
 		for c in list:
@@ -72,6 +78,11 @@ func _card_commands(m: Dictionary) -> Array:
 		for i in list.size():
 			var c: Dictionary = list[i]
 			var text := label
+			var art := icon
+			if list_name == "repositionable":
+				var pos := _monster_position(c)
+				art = "cmd_flip" if pos & Ocg.POS_FACEDOWN else ("cmd_def_pos" if pos & Ocg.POS_ATTACK else "cmd_atk_pos")
+				text = {"cmd_flip": "Flip summon", "cmd_def_pos": "To defense", "cmd_atk_pos": "To attack"}[art]
 			if list_name == "attackable" and c.get("direct", false) and _rival_has_no_monsters():
 				text = "Attack directly"
 			if list_name == "activatable":
@@ -81,19 +92,29 @@ func _card_commands(m: Dictionary) -> Array:
 					text = desc
 				elif counts[k] > 1:
 					text = "Activate (%d)" % (i + 1)
-			out.append({"label": text, "card": c,
+			# the icon's label graphic stands in for the text when it says the same
+			out.append({"label": text, "card": c, "icon": art, "art": text == label or list_name == "repositionable",
 				"response": OcgResponses.battle_cmd(kind, i) if battle else OcgResponses.idle_cmd(kind, i)})
 	if int(m["type"]) == Ocg.MSG_SELECT_IDLECMD:
-		add.call("summonable", Ocg.IDLE_SUMMON, "Summon", false)
-		add.call("spsummonable", Ocg.IDLE_SPSUMMON, "Special summon", false)
-		add.call("msetable", Ocg.IDLE_MSET, "Set", false)
-		add.call("ssetable", Ocg.IDLE_SSET, "Set", false)
-		add.call("repositionable", Ocg.IDLE_REPOSITION, "Change position", false)
-		add.call("activatable", Ocg.IDLE_ACTIVATE, "Activate", false)
+		add.call("summonable", Ocg.IDLE_SUMMON, "Summon", false, "cmd_summon")
+		add.call("spsummonable", Ocg.IDLE_SPSUMMON, "Special summon", false, "cmd_sp_summon")
+		add.call("msetable", Ocg.IDLE_MSET, "Set", false, "cmd_set")
+		add.call("ssetable", Ocg.IDLE_SSET, "Set", false, "cmd_set")
+		add.call("repositionable", Ocg.IDLE_REPOSITION, "Change position", false, "")
+		add.call("activatable", Ocg.IDLE_ACTIVATE, "Activate", false, "cmd_activate")
 	else:
-		add.call("attackable", Ocg.BATTLE_ATTACK, "Attack", true)
-		add.call("activatable", Ocg.BATTLE_ACTIVATE, "Activate", true)
+		add.call("attackable", Ocg.BATTLE_ATTACK, "Attack", true, "cmd_attack")
+		add.call("activatable", Ocg.BATTLE_ACTIVATE, "Activate", true, "cmd_activate")
 	return out
+
+
+## Position of a monster on the field (0 when not found).
+func _monster_position(c: Dictionary) -> int:
+	if int(c["location"]) != Ocg.LOCATION_MZONE:
+		return 0
+	var b := OcgQuery.parse_field(session.duel.query_field())
+	var z = b["players"][int(c["controller"])]["mzone"][int(c["sequence"])]
+	return int(z["position"]) if z != null else 0
 
 
 func _rival_has_no_monsters() -> bool:
@@ -113,7 +134,7 @@ func phase_menu(m: Dictionary) -> Dictionary:
 	var items := []
 	for e in _card_commands(m):
 		if not reachable(e["card"]):
-			items.append({"label": "%s: %s" % [e["label"], _card_label(e["card"])], "response": e["response"]})
+			items.append({"label": "%s: %s" % [e["label"], _card_label(e["card"])], "response": e["response"], "icon": e["icon"]})
 	if int(m["type"]) == Ocg.MSG_SELECT_IDLECMD:
 		if m.get("can_battle", false):
 			items.append({"label": "Battle phase", "response": OcgResponses.idle_cmd(Ocg.IDLE_TO_BATTLE)})
@@ -139,13 +160,11 @@ func menu(m: Dictionary) -> Dictionary:
 			var name := session.card_name(int(m["card"]["code"]))
 			var desc := session.ed.describe(int(m.get("description", 0)), name)
 			title = desc if desc.contains(name) else "%s: %s" % [name, desc if desc != "" else "use effect?"]
-			items = [{"label": "Yes", "response": OcgResponses.yes_no(true)},
-				{"label": "No", "response": OcgResponses.yes_no(false)}]
+			items = _yes_no()
 		Ocg.MSG_SELECT_YESNO:
 			var desc := describe(int(m.get("description", 0)))
 			title = desc if desc != "" else "Yes or no?"
-			items = [{"label": "Yes", "response": OcgResponses.yes_no(true)},
-				{"label": "No", "response": OcgResponses.yes_no(false)}]
+			items = _yes_no()
 		Ocg.MSG_SELECT_OPTION:
 			title = "Choose one"
 			var opts: Array = m["options"]
@@ -207,9 +226,11 @@ func menu(m: Dictionary) -> Dictionary:
 			title = "Position for %s" % session.card_name(int(m["code"]))
 			var labels := {Ocg.POS_FACEUP_ATTACK: "Attack", Ocg.POS_FACEDOWN_ATTACK: "Face-down attack",
 				Ocg.POS_FACEUP_DEFENSE: "Defense", Ocg.POS_FACEDOWN_DEFENSE: "Face-down defense"}
+			var icons := {Ocg.POS_FACEUP_ATTACK: "cmd_atk_pos", Ocg.POS_FACEDOWN_ATTACK: "cmd_set",
+				Ocg.POS_FACEUP_DEFENSE: "cmd_def_pos", Ocg.POS_FACEDOWN_DEFENSE: "cmd_set"}
 			for bit in labels:
 				if int(m["positions"]) & bit:
-					items.append({"label": labels[bit], "response": OcgResponses.position(bit)})
+					items.append({"label": labels[bit], "response": OcgResponses.position(bit), "icon": icons[bit]})
 		Ocg.MSG_ANNOUNCE_RACE, Ocg.MSG_ANNOUNCE_ATTRIB:
 			var race := int(m["type"]) == Ocg.MSG_ANNOUNCE_RACE
 			var table: Dictionary = EngineData.RACES if race else EngineData.ATTRIBUTES

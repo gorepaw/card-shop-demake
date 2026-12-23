@@ -95,9 +95,9 @@ Done:
   decks change as sets release; competitive regulars wish for their
   archetype's best cards. Crowd challengers and locals players get a
   random open archetype.
-
-Next:
-- Duel screen: the dump's command icons and YES/NO prompts in menus
+- Duel menus use the dump's command icons and their label graphics
+  (summon, set, flip, positions, attack, activate, view, surrender) and its
+  YES/NO graphics; plain text when no UI has been imported.
 
 ## M4: Shop meets duels
 - Tournament nights, customer challenges, trade-ins, a singles market

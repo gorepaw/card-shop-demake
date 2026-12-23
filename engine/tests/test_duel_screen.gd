@@ -20,6 +20,7 @@ func run(t) -> void:
 	var pick_highlight_ok := true
 	var retries := 0
 	var finished := 0
+	var untagged := 0       # card commands without a command icon
 	var screen := DuelScreen.new()
 	for i in DUELS:
 		var rng := RandomNumberGenerator.new()
@@ -66,6 +67,10 @@ func run(t) -> void:
 						screen.field.focus_loc(loc)
 						screen._on_picked(loc)
 						if not screen._ctx.is_empty():
+							untagged += screen._ctx["items"].filter(func(it): return it.has("response") and str(it.get("icon", "")) == "").size()
+							var g: Array = screen._graphics()
+							if g.size() != screen._ctx["items"].size():
+								untagged += 100
 							screen._on_chosen(0)
 							acted = true
 						break
@@ -77,3 +82,6 @@ func run(t) -> void:
 	t.check("duels finish", finished == DUELS)
 	t.check("field picks highlight every choice", pick_highlight_ok)
 	t.check("no rejected answers", retries == 0)
+	t.check("card commands carry icons", untagged == 0)
+	var yn := DuelPrompts._yes_no()
+	t.check("yes/no use the prompt graphics", yn.all(func(it): return it.get("art_only", false)))

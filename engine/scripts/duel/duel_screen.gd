@@ -158,7 +158,7 @@ func _open(title: String, items: Array, kind: String, multi = null, cancel = nul
 	_ctx = {"kind": kind, "items": items, "multi": multi, "picked": [], "cancel": cancel}
 	field.set_process_unhandled_input(false)
 	menu.title = title.substr(0, 26)
-	menu.set_items(_labels(), false)
+	menu.set_items(_labels(), false, _graphics())
 	menu.show()
 	menu.set_process_unhandled_input(true)
 
@@ -172,6 +172,25 @@ func _labels() -> PackedStringArray:
 		out.append(label.substr(0, 24))
 	if _ctx["multi"] != null:
 		out.append("OK (%d picked)" % _ctx["picked"].size())
+	return out
+
+
+## Per-item menu graphics from the dump's UI, when it's been imported: the
+## item's "icon" (16x16 command icon, or a whole label image with
+## "art_only"), and its label image when "art" says the text matches it.
+func _graphics() -> Array:
+	var out := []
+	if _ctx["multi"] != null:
+		return out
+	for item in _ctx["items"]:
+		var key: String = item.get("icon", "")
+		if key == "" or not DuelSkin.has(key):
+			out.append(null)
+		elif item.get("art_only", false):
+			out.append({"label": DuelSkin.tex(key)})
+		else:
+			var art: bool = item.get("art", false) and DuelSkin.has(key + "_label")
+			out.append({"icon": DuelSkin.tex(key), "label": DuelSkin.tex(key + "_label") if art else null})
 	return out
 
 
@@ -218,7 +237,7 @@ func _on_picked(loc: Dictionary) -> void:
 		int(loc["sequence"]))
 	var card := field.selected_card()
 	if not card.is_empty():
-		items.append({"label": "View card", "view": card})
+		items.append({"label": "View card", "view": card, "icon": "cmd_view", "art": true})
 	if items.is_empty():
 		return
 	items.append({"label": "Back", "back": true})
@@ -251,7 +270,7 @@ func _on_phase_menu() -> void:
 	if _busy or _over or session.prompt.is_empty():
 		return
 	var items: Array = prompts.phase_menu(session.prompt)["items"]
-	items.append({"label": "Surrender", "surrender": true})
+	items.append({"label": "Surrender", "surrender": true, "icon": "cmd_surrender", "art": true})
 	items.append({"label": "Back", "back": true})
 	_open("PHASE", items, "phase")
 
@@ -275,7 +294,7 @@ func _on_chosen(i: int) -> void:
 			_ctx["picked"].erase(i)
 		elif _ctx["picked"].size() < int(multi["max"]):
 			_ctx["picked"].append(i)
-		menu.set_items(_labels())
+		menu.set_items(_labels(), true, _graphics())
 		return
 	var item: Dictionary = _ctx["items"][i]
 	if item.get("back", false):
@@ -309,7 +328,7 @@ func _on_adjusted(i: int, delta: int) -> void:
 		while j > 0 and first.call(j - 1) == letter:
 			j -= 1
 	menu.index = j
-	menu.set_items(_labels())
+	menu.set_items(_labels(), true, _graphics())
 	message.emit("Left/Right: jump by letter")
 
 

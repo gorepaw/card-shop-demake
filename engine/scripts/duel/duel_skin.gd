@@ -51,7 +51,7 @@ static func terrain_for(card_key: String) -> Texture2D:
 ## Folders to look in, best first: packs in priority order.
 static func _ui_dirs() -> Array:
 	var out := []
-	var packs = Engine.get_main_loop().root.get_node_or_null("/root/Packs") if Engine.get_main_loop() else null
+	var packs = Engine.get_main_loop().root.get_node_or_null("Packs") if Engine.get_main_loop() else null
 	if packs:
 		for meta in packs.packs:
 			out.append(str(meta.get("_path", "")).path_join("ui"))
