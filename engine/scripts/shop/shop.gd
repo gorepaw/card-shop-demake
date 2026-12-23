@@ -93,6 +93,13 @@ func _dev_flags() -> void:
 				Game.state.inventory.open_sealed(key, Packs, Game.rng)
 	if Game.has_user_flag("--case"):
 		_menu_browse()
+	if Game.has_user_flag("--deck"):
+		var keys: Array = Game.state.inventory.singles.keys()
+		for k in keys.slice(0, 30):
+			Game.state.inventory.move_to_deck(k)
+		_menu_deck()
+	if Game.has_user_flag("--deck-add"):
+		_menu_deck_add()
 	if Game.has_user_flag("--buylist"):
 		var c := Customer.new(Game.rng)
 		c.position = ShopLayout.queue_spot(0)
@@ -223,7 +230,7 @@ func _describe(st: Dictionary) -> String:
 		"singles":
 			return "Singles case: %d cards, markup %d%%  (Z: manage)" % [Inventory.total(Game.state.inventory.singles), Game.state.singles_markup]
 		"play_table":
-			return "Play area: duels arrive with the rules engine"
+			return "Play table: build your deck"
 	return ""
 
 
@@ -504,7 +511,7 @@ func _on_interact(point: Vector2) -> void:
 		"terminal": _menu_terminal()
 		"register": _serve()
 		"singles": _menu_case()
-		"play_table": say("No duels yet: the rules engine lands in M3.")
+		"play_table": _menu_table()
 
 
 func _product_label(key: String) -> String:
@@ -706,6 +713,104 @@ func _resolve_buylist(i: int) -> void:
 	_close_menu()
 
 
+# ------------------------------------------------------------------ deck building
+
+func _card_name(card_key: String, width := 17) -> String:
+	var name := str(Packs.cards.get(card_key, {}).get("name", "?"))
+	return name if name.length() <= width else name.substr(0, width - 1) + "."
+
+
+func _deck_status() -> Dictionary:
+	return DeckRules.check(Packs, Game.state.inventory.deck, Game.state.date())
+
+
+func _deck_counts_label(st: Dictionary) -> String:
+	return "%d/%d +%d fusion" % [st["main"], DeckRules.MAIN_MIN, st["extra"]]
+
+
+func _menu_table(keep := false) -> void:
+	var st := _deck_status()
+	_open_menu("table", "PLAY TABLE  deck %s" % _deck_counts_label(st), PackedStringArray([
+		"My deck (%d)" % Inventory.total(Game.state.inventory.deck), "Add cards from case",
+		"Check deck", "Duel (coming soon)", "Done"]), keep)
+
+
+func _menu_deck(keep := false) -> void:
+	var deck: Dictionary = Game.state.inventory.deck
+	_list_keys = DeckRules.sorted_keys(Packs, deck)
+	var items := PackedStringArray()
+	for k in _list_keys:
+		var s := Inventory.parse_single(k)
+		var card: Dictionary = Packs.cards.get(s["card"], {})
+		var tag := "F" if DeckRules.is_extra(card) else str(card.get("kind", "?")).substr(0, 1).to_upper()
+		var n := Inventory.count(deck, k)
+		items.append("%s %s %s %s%s" % [tag, _card_name(s["card"]), RARITY_ABBR.get(s["rarity"], "?"),
+			str(s["condition"]).to_upper(), "" if n == 1 else " x%d" % n])
+	if items.is_empty():
+		say("Your deck is empty. Add cards from the case.")
+		_menu_table(true)
+		return
+	_open_menu("deck", "MY DECK  %s" % _deck_counts_label(_deck_status()), items, keep)
+
+
+func _menu_deck_card(key: String) -> void:
+	_list_keys = [key]
+	_open_menu("deckcard", _card_name(Inventory.parse_single(key)["card"], 28), PackedStringArray([
+		"View card", "Return to case", "Back"]))
+
+
+func _menu_deck_add(keep := false) -> void:
+	var singles: Dictionary = Game.state.inventory.singles
+	var in_deck := DeckRules.copies(Game.state.inventory.deck)
+	var date: String = Game.state.date()
+	_list_keys = DeckRules.sorted_keys(Packs, singles)
+	var items := PackedStringArray()
+	for k in _list_keys:
+		var s := Inventory.parse_single(k)
+		var have := int(in_deck.get(s["card"], 0))
+		var lim := Banlists.limit(Packs, s["card"], date)
+		var mark := "" if lim == Banlists.MAX_COPIES and have == 0 else " [%d/%d]" % [have, lim]
+		items.append("%s %s x%d%s" % [_card_name(s["card"]), RARITY_ABBR.get(s["rarity"], "?"),
+			Inventory.count(singles, k), mark])
+	if items.is_empty():
+		say("The case is empty. Open packs or buy collections.")
+		_menu_table(true)
+		return
+	_open_menu("deckadd", "ADD TO DECK  %s" % _deck_counts_label(_deck_status()), items, keep)
+
+
+func _add_to_deck(key: String) -> void:
+	var card_key: String = Inventory.parse_single(key)["card"]
+	var have := int(DeckRules.copies(Game.state.inventory.deck).get(card_key, 0))
+	var lim := Banlists.limit(Packs, card_key, Game.state.date())
+	if lim == 0:
+		say("%s is forbidden right now." % _card_name(card_key, 24))
+	elif have >= lim:
+		say("%s: limit %d in this format." % [_card_name(card_key, 24), lim])
+	else:
+		Game.state.inventory.move_to_deck(key)
+		say("Added %s (%d/%d)." % [_card_name(card_key, 24), have + 1, lim])
+	_menu_deck_add(true)
+
+
+func _say_deck_check() -> void:
+	var st := _deck_status()
+	if st["ok"]:
+		say("Deck is legal: %d main, %d fusion." % [st["main"], st["extra"]])
+	elif not st["problems"].is_empty():
+		var p: PackedStringArray = st["problems"][0].split("|")
+		if p[2] == "0":
+			say("%s is forbidden right now." % _card_name(p[0], 24))
+		else:
+			say("%s: %s copies, limit %s." % [_card_name(p[0], 24), p[1], p[2]])
+	elif st["main"] < DeckRules.MAIN_MIN:
+		say("Main deck needs %d more cards (%d/%d)." % [DeckRules.MAIN_MIN - st["main"], st["main"], DeckRules.MAIN_MIN])
+	elif st["main"] > DeckRules.MAIN_MAX:
+		say("Main deck is over %d cards (%d)." % [DeckRules.MAIN_MAX, st["main"]])
+	else:
+		say("Too many fusions: %d/%d." % [st["extra"], DeckRules.EXTRA_MAX])
+
+
 func _on_chosen(i: int) -> void:
 	match _mode:
 		"title":
@@ -779,6 +884,26 @@ func _on_chosen(i: int) -> void:
 					say("Moved to your deck pool.")
 					_menu_browse(true)
 				3: _menu_browse(true)
+		"table":
+			match i:
+				0: _menu_deck()
+				1: _menu_deck_add()
+				2: _say_deck_check()
+				3: say("Duels arrive with the rules engine.")
+				4: _close_menu()
+		"deck":
+			_menu_deck_card(_list_keys[i])
+		"deckcard":
+			var key: String = _list_keys[0]
+			match i:
+				0: _view("DECK", [_printing_for_view(key)], func(): _menu_deck_card(key))
+				1:
+					Game.state.inventory.move_to_singles(key)
+					say("Back in the case.")
+					_menu_deck(true)
+				2: _menu_deck(true)
+		"deckadd":
+			_add_to_deck(_list_keys[i])
 		"buylist":
 			if i == Economy.OFFERS.size():
 				_view("THEIR CARDS", _seller.plan["cards"], func(): _menu_buylist(_seller, true))
@@ -791,7 +916,9 @@ func _on_cancelled() -> void:
 		"shelf", "terminal": _close_menu()
 		"pick": _menu_shelf(_ctx, true)
 		"order", "open": _menu_terminal(true)
-		"case", "buylist": _close_menu()
+		"case", "buylist", "table": _close_menu()
+		"deck", "deckadd": _menu_table(true)
+		"deckcard": _menu_deck(true)
 		"browse": _menu_case(true)
 		"single": _menu_browse(true)
 		"pacing": _show_title()

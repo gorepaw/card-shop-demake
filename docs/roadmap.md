@@ -17,8 +17,9 @@ placeholder art. Singles market: nightly mean-reverting prices by rarity,
 playability, banlist status, edition, condition and launch/out-of-print
 pressure; a singles case with a markup; singles shoppers; sellers who bring
 played pulls to the register for a buylist offer. Dated historical banlists
-(provisional). Next: deck building from inventory, staff, renovation,
-events, story.
+(provisional). Deck building at the play table from the shop's own cards
+(40-60 main, 15 fusion, 3 copies across printings, banlist by date).
+Next: staff, renovation, events, story.
 
 - Single-screen shop: shelves, counter, stockroom
 - Buy boosters wholesale, stock shelves, set prices
