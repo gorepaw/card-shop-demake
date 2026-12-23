@@ -105,6 +105,10 @@ func _dev_flags() -> void:
 		_sync_world()
 	if Game.has_user_flag("--growth"):
 		_menu_growth()
+	if Game.has_user_flag("--locals"):
+		Game.state.event_tonight = {"kind": "locals", "fee": Game.state.event_fee}
+	if Game.has_user_flag("--events"):
+		_menu_events()
 	if Game.has_user_flag("--fill-case"):
 		for key in Game.state.inventory.sealed.keys():
 			for n in mini(6, Inventory.count(Game.state.inventory.sealed, key)):
@@ -248,7 +252,10 @@ func _describe(st: Dictionary) -> String:
 		"singles":
 			return "Singles case: %d cards, markup %d%%  (Z: manage)" % [Inventory.total(Game.state.inventory.singles), Game.state.singles_markup]
 		"play_table":
-			return "Play table: build your deck"
+			var ev: Dictionary = Game.state.event_tonight
+			if ev.is_empty():
+				return "Play table: build your deck"
+			return "Play table: %s tonight, %d seats" % ["locals" if ev["kind"] == "locals" else "sealed night", Events.seats(Game.state)]
 	return ""
 
 
@@ -259,7 +266,8 @@ func _start_day() -> void:
 	info_panel.hide()
 	minute = float(START_MIN)
 	spawn_minutes.clear()
-	for n in Economy.visitors_for_day(Game.state.reputation, Game.rng, Growth.visitor_multiplier(Game.state)):
+	var mult := Growth.visitor_multiplier(Game.state) * Events.release_multiplier(Packs, Game.state.date())
+	for n in Economy.visitors_for_day(Game.state.reputation, Game.rng, mult):
 		spawn_minutes.append(Game.rng.randf_range(OPEN_MIN, LAST_SPAWN_MIN))
 	spawn_minutes.sort()
 	player.position = ShopLayout.PLAYER_START
@@ -338,21 +346,32 @@ func _end_day() -> void:
 		for k in bucket:
 			touched[Inventory.parse_single(k)["card"]] = true
 	Game.state.market.nightly(Game.rng, touched.keys())
+	var event_line := ""
+	var event_rep := 0.0
+	if not Game.state.event_tonight.is_empty():
+		var ev := Events.run(Game.state, Packs, Game.state.event_tonight, Game.rng)
+		event_rep = ev["rep"]
+		event_line = _event_summary(ev)
+	var national_line := ""
+	if Events.is_month_end(Game.state):
+		var picks := Events.nationals(Game.state, Packs, Game.rng)
+		national_line = "Nationals: " + ", ".join(picks.slice(0, 3).map(func(k): return _card_name(k, 14))) + " up"
 	var s: Dictionary = Game.state.close_day()
 	var lines := PackedStringArray([
 		"CLOSED  %s" % GameDate.pretty(date), "",
-		"Visitors        %d" % s["visitors"],
-		"Packs sold      %d   Singles sold %d" % [s["packs_sold"], s["singles_sold"]],
-		"Cards bought    %d" % s["cards_bought"],
+		"Visitors %d   Reputation %+.1f" % [s["visitors"], s["rep_delta"] + event_rep],
+		"Sold %d packs, %d singles   Bought %d cards" % [s["packs_sold"], s["singles_sold"], s["cards_bought"]],
 		"Revenue         %s" % GameDate.money(s["revenue"]),
 		"Spent           %s  (rent %s, wages %s)" % [GameDate.money(s["spent"]),
 			GameDate.money(Game.state.daily_rent), GameDate.money(s["wages"])],
 		"Walked out: empty %d  pricey %d  line %d" % [s["left_empty"], s["left_pricey"], s["left_waiting"]],
-		"Reputation      %+.1f" % s["rep_delta"],
 		"Cash            %s" % GameDate.money(s["cash_end"]),
 	])
 	if s["best_pull"] != "":
 		lines.append("Best pull: " + s["best_pull"])
+	for extra in [event_line, national_line]:
+		if extra != "":
+			lines.append(extra)
 	if Game.state.is_bankrupt():
 		phase = Phase.GAME_OVER
 		lines.append_array(["", "BANKRUPT. The shop is closed for good.", "Z: back to title"])
@@ -642,7 +661,54 @@ func _menu_pick() -> void:
 
 func _menu_terminal(keep := false) -> void:
 	_open_menu("terminal", "TERMINAL  %s" % GameDate.money(Game.state.cash),
-		PackedStringArray(["Order stock", "Open a pack", "Backroom", "Staff & renovation", "Coming soon", "Save game", "Log off"]), keep)
+		PackedStringArray(["Order stock", "Open a pack", "Backroom", "Staff & renovation", "Events", "Coming soon", "Save game", "Log off"]), keep)
+
+
+func _menu_events(keep := false) -> void:
+	var st: ShopState = Game.state
+	var ev := st.event_tonight
+	var on := func(kind): return "  [ON]" if ev.get("kind", "") == kind else ""
+	var items := PackedStringArray(["Locals tonight  fee %s  </>%s" % [GameDate.money(st.event_fee), on.call("locals")]])
+	var key := Events.best_booster(st, Packs)
+	if key != "" and Inventory.count(st.inventory.sealed, key) >= Events.SEALED_PACKS * 2:
+		items.append("Sealed night: %s x%d each%s" % [_product_label(key), Events.SEALED_PACKS, on.call("sealed")])
+	else:
+		items.append("Sealed night (needs %d+ packs)" % (Events.SEALED_PACKS * 2))
+	items.append_array(["Cancel tonight's event", "Done"])
+	_open_menu("events", "EVENTS  %d seats" % Events.seats(st), items, keep)
+
+
+func _choose_event(i: int) -> void:
+	var st: ShopState = Game.state
+	match i:
+		0:
+			st.event_tonight = {"kind": "locals", "fee": st.event_fee}
+			say("Locals tonight. Keep 1 pack per %d players in the backroom for prizes." % Events.PRIZE_EVERY)
+		1:
+			var key := Events.best_booster(st, Packs)
+			if key == "" or Inventory.count(st.inventory.sealed, key) < Events.SEALED_PACKS * 2:
+				say("Not enough packs in the backroom for a sealed night.")
+			else:
+				st.event_tonight = {"kind": "sealed", "product": key}
+				say("Sealed night tonight with %s." % _product_label(key))
+		2:
+			st.event_tonight = {}
+			say("No event tonight.")
+		3:
+			_menu_terminal(true)
+			return
+	_menu_events(true)
+
+
+func _event_summary(ev: Dictionary) -> String:
+	if ev["players"] == 0:
+		return "%s: nobody came." % ("Locals" if ev["kind"] == "locals" else "Sealed night")
+	if ev["kind"] == "sealed":
+		return "Sealed night: %d players, %s" % [ev["players"], GameDate.money(ev["revenue"])]
+	var line := "Locals: %d players, fees %s, %d prize packs" % [ev["players"], GameDate.money(ev["revenue"]), ev["prizes"]]
+	if ev["short_prizes"] > 0:
+		line += " (%d short!)" % ev["short_prizes"]
+	return line
 
 
 func _menu_growth(keep := false) -> void:
@@ -962,15 +1028,16 @@ func _on_chosen(i: int) -> void:
 					say("Backroom: %d sealed  |  %d singles  |  %d in your deck" % [
 						Inventory.total(inv.sealed), Inventory.total(inv.singles), Inventory.total(inv.deck)])
 				3: _menu_growth()
-				4:
+				4: _menu_events()
+				5:
 					var soon := Distributor.upcoming(Packs, Game.state.date(), 1)
 					if soon.is_empty():
 						say("No more releases announced.")
 					else:
 						var b: Dictionary = Packs.boosters[soon[0]]
 						say("Next release: %s (%s)" % [b["name"], GameDate.short(b["release_date"])])
-				5: say("Saved." if Game.save_game() else "Save failed!")
-				6: _close_menu()
+				6: say("Saved." if Game.save_game() else "Save failed!")
+				7: _close_menu()
 		"order":
 			var avail := Distributor.available(Packs, Game.state.date())
 			if i < avail.size():
@@ -1016,6 +1083,8 @@ func _on_chosen(i: int) -> void:
 			_add_to_deck(_list_keys[i])
 		"growth":
 			_choose_growth(i)
+		"events":
+			_choose_event(i)
 		"buylist":
 			if i == Economy.OFFERS.size():
 				_view("THEIR CARDS", _seller.plan["cards"], func(): _menu_buylist(_seller, true))
@@ -1027,7 +1096,7 @@ func _on_cancelled() -> void:
 	match _mode:
 		"shelf", "terminal": _close_menu()
 		"pick": _menu_shelf(_ctx, true)
-		"order", "open", "growth": _menu_terminal(true)
+		"order", "open", "growth", "events": _menu_terminal(true)
 		"case", "buylist", "table": _close_menu()
 		"deck", "deckadd": _menu_table(true)
 		"deckcard": _menu_deck(true)
@@ -1038,6 +1107,13 @@ func _on_cancelled() -> void:
 
 
 func _on_adjusted(i: int, delta: int) -> void:
+	if _mode == "events" and i == 0:
+		var st: ShopState = Game.state
+		st.event_fee = clampi(st.event_fee + delta * Events.FEE_STEP, 0, Events.FEE_MAX)
+		if st.event_tonight.get("kind", "") == "locals":
+			st.event_tonight["fee"] = st.event_fee
+		_menu_events(true)
+		return
 	if _mode == "case" and i == 1:
 		Game.state.singles_markup = clampi(Game.state.singles_markup + delta * 10, 50, 300)
 		_menu_case(true)

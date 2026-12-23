@@ -21,6 +21,8 @@ var singles_markup := 100                  # percent of market value charged for
 var shelves: Array = []                    # [{ "product": sealed key or "", "count": int, "price": cents }]
 var staff: Array[String] = []              # hired roles (Growth.STAFF keys)
 var upgrades: Array[String] = []           # bought renovations (Growth.UPGRADES ids)
+var event_tonight := {}                    # {"kind": "locals"|"sealed", "fee", "product"} or {}
+var event_fee := 500                       # last locals entry fee, remembered
 var today := {}
 var history: Array = []
 
@@ -38,10 +40,14 @@ static func _empty_shelf() -> Dictionary:
 ## In-game date. month_per_week: each week is a month (days fall on the
 ## 1st, 5th, 9th ... 25th). real_days: one calendar day per day.
 func date() -> String:
+	return date_for(day)
+
+
+func date_for(d: int) -> String:
 	if pacing == "real_days":
-		return GameDate.add_days(START_DATE, day)
-	var month_start := GameDate.add_months(START_DATE.substr(0, 8) + "01", day / 7)
-	return month_start.substr(0, 8) + "%02d" % (1 + (day % 7) * 4)
+		return GameDate.add_days(START_DATE, d)
+	var month_start := GameDate.add_months(START_DATE.substr(0, 8) + "01", d / 7)
+	return month_start.substr(0, 8) + "%02d" % (1 + (d % 7) * 4)
 
 
 func reset_today() -> void:
@@ -133,6 +139,7 @@ func close_day() -> Dictionary:
 	today["cash_end"] = cash
 	var summary := today.duplicate()
 	history.append(summary)
+	event_tonight = {}
 	day += 1
 	reset_today()
 	return summary
@@ -144,7 +151,7 @@ func to_dict() -> Dictionary:
 		"cash": cash, "daily_rent": daily_rent, "reputation": reputation,
 		"inventory": inventory.to_dict(), "shelves": shelves, "history": history,
 		"market": market.to_dict(), "singles_markup": singles_markup,
-		"staff": staff, "upgrades": upgrades,
+		"staff": staff, "upgrades": upgrades, "event_tonight": event_tonight, "event_fee": event_fee,
 	}
 
 
@@ -165,6 +172,8 @@ static func from_dict(d: Dictionary) -> ShopState:
 	s.singles_markup = int(d.get("singles_markup", 100))
 	s.staff.assign(d.get("staff", []).map(func(x): return str(x)))
 	s.upgrades.assign(d.get("upgrades", []).map(func(x): return str(x)))
+	s.event_tonight = d.get("event_tonight", {})
+	s.event_fee = int(d.get("event_fee", 500))
 	for i in saved.size():
 		s.shelves[i] = {
 			"product": str(saved[i].get("product", "")),

@@ -32,6 +32,16 @@ static func limit(catalog: Node, card_key: String, date: String) -> int:
 	return int(l["limits"].get(card_key, MAX_COPIES))
 
 
+## Card keys restricted by any known list: hindsight says they were strong.
+static func ever_restricted(catalog: Node) -> Dictionary:
+	var out := {}
+	for l in catalog.banlists:
+		for k in l["limits"]:
+			if int(l["limits"][k]) < MAX_COPIES:
+				out[k] = true
+	return out
+
+
 ## Playability input for the market: -1 unrestricted, else 0/1/2.
 static func market_limit(catalog: Node, card_key: String, date: String) -> int:
 	var n := limit(catalog, card_key, date)

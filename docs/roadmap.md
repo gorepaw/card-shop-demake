@@ -22,7 +22,10 @@ played pulls to the register for a buylist offer. Dated historical banlists
 Staff (clerk rings up the line and makes buylist offers; stocker refills
 shelves) with daily wages, and renovations (fifth and sixth shelves, window
 sign). Dev hooks for unattended days (--speed, --auto-days) using a separate
-dev save. Next: events and tournaments, story.
+dev save. Events at the terminal: locals (entry fee, seats, backroom prize
+support) and sealed nights; release-week crowds; monthly national results
+that spike the winning deck's cards (playability plus a hindsight bonus for
+cards later restricted). Next: in-game importer, story, named regulars.
 
 - Single-screen shop: shelves, counter, stockroom
 - Buy boosters wholesale, stock shelves, set prices

@@ -15,6 +15,7 @@ const STAFF_ORDER := ["clerk", "stocker"]
 const UPGRADES := [
 	{"id": "shelf_5", "name": "Fifth shelf", "cost": 40000, "shelf": true},
 	{"id": "sign", "name": "Window sign", "cost": 25000, "desc": "+15% visitors"},
+	{"id": "tables", "name": "Tournament tables", "cost": 30000, "desc": "+8 event seats"},
 	{"id": "shelf_6", "name": "Sixth shelf", "cost": 70000, "shelf": true, "requires": "shelf_5"},
 ]
 const SIGN_VISITORS := 1.15
