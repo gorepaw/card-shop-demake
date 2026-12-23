@@ -688,6 +688,28 @@ const CROWD_LINES := ["Just looking.", "Any new sets out?", "Nice shop.", "Do yo
 
 func _talk(c: Customer) -> void:
 	var id: String = c.plan.get("regular", "")
+	if _can_challenge(c):
+		_talk_target = c
+		var who := "%s (regular)" % Regulars.CAST[id]["name"] if id != "" else "CUSTOMER"
+		_open_menu("talk", who, PackedStringArray(["Chat", "Challenge to a duel", "Never mind"]))
+		return
+	_chat(c)
+
+
+var _talk_target: Customer
+
+
+## A duel is on offer when the engine runs, your deck is legal and you
+## haven't played this person today.
+func _can_challenge(c: Customer) -> bool:
+	if not _engine_ready() or not _deck_status()["ok"] or c.has_meta("dueled"):
+		return false
+	var id: String = c.plan.get("regular", "")
+	return id == "" or not id in Game.state.today.get("dueled", [])
+
+
+func _chat(c: Customer) -> void:
+	var id: String = c.plan.get("regular", "")
 	if id == "":
 		c.say(CROWD_LINES[Game.rng.randi_range(0, CROWD_LINES.size() - 1)], 2.0)
 		return
@@ -1220,6 +1242,11 @@ func _show_field_preview() -> void:
 	say("Preview only: duels arrive with the rules engine. Z: inspect  X: leave")
 
 
+## Loyalty a regular gains from a duel, and reputation for beating anyone.
+const DUEL_LOYALTY := 3.0
+const DUEL_WIN_REP := 1.0
+
+
 func _engine_ready() -> bool:
 	return ClassDB.class_exists("OcgDuel") and _engine_data().has_scripts()
 
@@ -1240,25 +1267,67 @@ func _practice_duel() -> void:
 	_start_duel(DeckBuilder.from_inventory(Packs, Game.state.inventory.deck))
 
 
-## A practice duel against a generated deck from cards released by today.
-func _start_duel(mine: Dictionary) -> void:
-	var rival := DeckBuilder.build(Packs, Game.state.date(), "casual", Game.rng)
+## Who you're dueling: {"name", "tier", "regular": id or "", "customer"}.
+var _opponent: Dictionary = {}
+
+
+## A duel against `rival_deck` (default: a casual practice deck from cards
+## released by today). `opponent` describes who is across the table.
+func _start_duel(mine: Dictionary, rival_deck := {}, opponent := {}) -> void:
+	var tier: String = opponent.get("tier", "casual")
+	var rival: Dictionary = rival_deck if not rival_deck.is_empty() else DeckBuilder.build(Packs, Game.state.date(), tier, Game.rng)
 	if mine["main"].size() < DeckRules.MAIN_MIN or rival["main"].size() < DeckRules.MAIN_MIN:
 		say("Not enough cards are out yet for a duel.")
 		return
 	var s := DuelSession.new()
-	if not s.start(_engine_data(), Packs, [mine, rival], Game.rng.randi()):
+	s.names[1] = str(opponent.get("name", "RIVAL")).to_upper()
+	if not s.start(_engine_data(), Packs, [mine, rival], Game.rng.randi(), DuelSession.agent_for(tier)):
 		say("The rules engine isn't available in this build.")
 		return
+	_opponent = opponent
 	menu.hide()
 	_mode = "duel"
 	_set_paused(true)
 	duel_screen.begin(s)
 
 
+## Challenge the customer you're talking to.
+func _challenge(c: Customer) -> void:
+	var id: String = c.plan.get("regular", "")
+	var opponent := {"customer": c, "regular": id}
+	var deck := {}
+	if id != "":
+		opponent["name"] = Regulars.CAST[id]["name"]
+		opponent["tier"] = Regulars.CAST[id]["tier"]
+		deck = DeckBuilder.for_regular(Packs, Game.state, id)
+	else:
+		opponent["name"] = "Customer"
+		opponent["tier"] = "kid" if Game.rng.randf() < 0.4 else "casual"
+	_start_duel(DeckBuilder.from_inventory(Packs, Game.state.inventory.deck), deck, opponent)
+
+
 func _on_duel_finished(winner: int) -> void:
-	say(["You won the practice duel.", "You lost the practice duel.", "The duel ended in a draw."][clampi(winner, 0, 2)])
-	_menu_table(true)
+	var opp := _opponent
+	_opponent = {}
+	var c = opp.get("customer")
+	if c == null:
+		say(["You won the practice duel.", "You lost the practice duel.", "The duel ended in a draw."][clampi(winner, 0, 2)])
+		_menu_table(true)
+		return
+	# a duel with a customer: they remember it, and a win gets talked about
+	var id: String = opp.get("regular", "")
+	if is_instance_valid(c):
+		c.set_meta("dueled", true)
+	if winner == 0:
+		Game.state.reputation = clampf(Game.state.reputation + DUEL_WIN_REP, 0.0, 100.0)
+	if id != "":
+		Game.state.today["dueled"] = Game.state.today.get("dueled", []) + [id]
+		Regulars.adjust(Game.state, id, DUEL_LOYALTY)
+		say("%s: \"%s\"" % [opp["name"], Regulars.line(id, "happy" if winner == 1 else "unhappy", Game.rng)
+			if winner != 0 else "Good game! You got me."])
+	else:
+		say("Customer: \"%s\"" % ["Good game!", "Ha, I won!", "A draw?"][clampi(winner, 0, 2)])
+	_close_menu()
 
 
 func _on_field_inspect(card: Dictionary) -> void:
@@ -1363,6 +1432,18 @@ func _on_chosen(i: int) -> void:
 					say("Moved to your deck pool.")
 					_menu_browse(true)
 				3: _menu_browse(true)
+		"talk":
+			var c := _talk_target
+			_talk_target = null
+			if not is_instance_valid(c):
+				_close_menu()
+				return
+			match i:
+				0:
+					_close_menu()
+					_chat(c)
+				1: _challenge(c)
+				_: _close_menu()
 		"table":
 			match i:
 				0: _menu_deck()
@@ -1417,7 +1498,7 @@ func _on_cancelled() -> void:
 		"pick": _menu_shelf(_ctx, true)
 		"order", "open", "growth", "events", "guide_sets", "preorder": _menu_terminal(true)
 		"guide": _menu_guide_sets(true)
-		"case", "buylist", "table": _close_menu()
+		"case", "buylist", "table", "talk": _close_menu()
 		"deck", "deckadd": _menu_table(true)
 		"deckcard": _menu_deck(true)
 		"browse": _menu_case(true)

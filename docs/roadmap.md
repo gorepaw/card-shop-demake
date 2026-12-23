@@ -69,12 +69,25 @@ Done:
   the local pack's ui/; the field view switches to the EDS layout when they
   are present (`scripts/duel/duel_skin.gd`), drawn look otherwise.
 
+- Protocol layer (`ocg*.gd`): every message and prompt decoded, every
+  response built, board snapshots with hidden information masked; soaked
+  over hundreds of random duels with no rejected answers.
+- Live duels (`duel_session.gd`, `duel_prompts.gd`, `duel_screen.gd`): A on
+  a card lists its commands, Start/B opens the phase menu, other prompts are
+  menus; effect and system strings come from local engine data.
+- Opponents (`simple_agent.gd`): rule-based play, difficulty by tier (kids
+  play randomly, rivals never blunder).
+- Practice duels at the play table; challenge any customer by talking to
+  them (once per person per day; regulars use their monthly deck, gain
+  loyalty; a win is worth a little reputation).
+
 Next:
-- Message parser, responses and board query in GDScript (in progress)
-- Duel controller: engine + parser + field view, prompt menus one at a time
-- Simple rule-based AI
+- Pick attack targets and effect targets on the field with the cursor
+  instead of a menu
+- Signature decks for the story cast (needs the cast, see for-review)
 - Field terrains per field spell (15 extracted, mapping unknown); command
-  icons and prompts (located, not yet extracted)
+  icons and prompts from the dump (located, not yet extracted)
+- Duel events at the shop: locals played out instead of simulated
 
 ## M4: Shop meets duels
 - Tournament nights, customer challenges, trade-ins, a singles market
