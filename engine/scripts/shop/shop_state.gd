@@ -23,6 +23,7 @@ var staff: Array[String] = []              # hired roles (Growth.STAFF keys)
 var upgrades: Array[String] = []           # bought renovations (Growth.UPGRADES ids)
 var event_tonight := {}                    # {"kind": "locals"|"sealed", "fee", "product"} or {}
 var event_fee := 500                       # last locals entry fee, remembered
+var regulars := {}                         # regular id -> {"loyalty", "visits", "wish"}
 var today := {}
 var history: Array = []
 
@@ -54,7 +55,7 @@ func reset_today() -> void:
 	today = {
 		"visitors": 0, "packs_sold": 0, "revenue": 0, "spent": 0,
 		"left_empty": 0, "left_pricey": 0, "left_browsing": 0, "left_waiting": 0, "best_pull": "",
-		"singles_sold": 0, "cards_bought": 0, "wages": 0,
+		"singles_sold": 0, "cards_bought": 0, "wages": 0, "regulars": [],
 	}
 
 
@@ -152,6 +153,7 @@ func to_dict() -> Dictionary:
 		"inventory": inventory.to_dict(), "shelves": shelves, "history": history,
 		"market": market.to_dict(), "singles_markup": singles_markup,
 		"staff": staff, "upgrades": upgrades, "event_tonight": event_tonight, "event_fee": event_fee,
+		"regulars": regulars,
 	}
 
 
@@ -174,6 +176,10 @@ static func from_dict(d: Dictionary) -> ShopState:
 	s.upgrades.assign(d.get("upgrades", []).map(func(x): return str(x)))
 	s.event_tonight = d.get("event_tonight", {})
 	s.event_fee = int(d.get("event_fee", 500))
+	var regs: Dictionary = d.get("regulars", {})
+	for id in regs:
+		s.regulars[id] = {"loyalty": float(regs[id].get("loyalty", 30.0)), "visits": int(regs[id].get("visits", 0)),
+			"wish": str(regs[id].get("wish", ""))}
 	for i in saved.size():
 		s.shelves[i] = {
 			"product": str(saved[i].get("product", "")),

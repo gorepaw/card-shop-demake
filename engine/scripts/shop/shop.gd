@@ -29,6 +29,7 @@ const RARITY_ABBR := {
 var phase := Phase.TITLE
 var minute := float(START_MIN)
 var spawn_minutes: Array[float] = []
+var regular_spawns: Array = []          # [[minute, regular id], ...] soonest first
 
 var world: Node2D
 var layout: Dictionary
@@ -234,8 +235,13 @@ func _update_hint(delta: float) -> void:
 	if phase != Phase.DAY:
 		hint.text = ""
 		return
+	var who := _customer_at(player.facing_point())
 	var st := _station_at(player.facing_point())
-	if not st.is_empty():
+	if who != null:
+		var id: String = who.plan.get("regular", "")
+		hint.text = "Customer  (Z: talk)" if id == "" else "%s, a regular (loyalty %d)  Z: talk" % [
+			Regulars.CAST[id]["name"], int(Regulars.record(Game.state, id)["loyalty"])]
+	elif not st.is_empty():
 		hint.text = _describe(st)
 	elif minute < OPEN_MIN:
 		hint.text = "Opening at 9:00. Stock the shelves!  Z: use  X: back  S: fast"
@@ -280,6 +286,10 @@ func _start_day() -> void:
 	for n in Economy.visitors_for_day(Game.state.reputation, Game.rng, mult):
 		spawn_minutes.append(Game.rng.randf_range(OPEN_MIN, LAST_SPAWN_MIN))
 	spawn_minutes.sort()
+	regular_spawns.clear()
+	for id in Regulars.todays_visitors(Game.state, Game.rng):
+		regular_spawns.append([Game.rng.randf_range(OPEN_MIN, LAST_SPAWN_MIN), id])
+	regular_spawns.sort_custom(func(a, b): return a[0] < b[0])
 	player.position = ShopLayout.PLAYER_START
 	_sync_world()
 	_clerk_timer = 0.0
@@ -306,13 +316,15 @@ func _process(delta: float) -> void:
 	while not spawn_minutes.is_empty() and spawn_minutes[0] <= minute:
 		spawn_minutes.pop_front()
 		_spawn_customer()
+	while not regular_spawns.is_empty() and regular_spawns[0][0] <= minute:
+		_spawn_customer(regular_spawns.pop_front()[1])
 	for c in queue.duplicate():
 		if c.plan.get("in_line", false):
 			c.patience -= mins
 			if c.patience <= 0.0:
 				_give_up(c)
 	_staff_tick(mins)
-	if minute >= CLOSE_MIN and spawn_minutes.is_empty() and customers.is_empty():
+	if minute >= CLOSE_MIN and spawn_minutes.is_empty() and regular_spawns.is_empty() and customers.is_empty():
 		_end_day()
 
 
@@ -379,6 +391,9 @@ func _end_day() -> void:
 	])
 	if s["best_pull"] != "":
 		lines.append("Best pull: " + s["best_pull"])
+	var regs: Array = s.get("regulars", [])
+	if not regs.is_empty():
+		lines.append("Regulars in: " + ", ".join(PackedStringArray(regs)))
 	for extra in [event_line, national_line]:
 		if extra != "":
 			lines.append(extra)
@@ -415,15 +430,20 @@ func _unhandled_input(event: InputEvent) -> void:
 
 # ------------------------------------------------------------------ customers
 
-func _spawn_customer() -> void:
-	var c := Customer.new(Game.rng)
+func _spawn_customer(regular := "") -> void:
+	var c := Customer.new(Game.rng, Regulars.CAST[regular]["variant"] if regular != "" else -1)
 	c.position = ShopLayout.DOOR_OUT
 	layout["sorted"].add_child(c)
 	customers.append(c)
 	c.tree_exited.connect(func(): customers.erase(c))
 	Game.state.today["visitors"] += 1
 	var kind := Economy.customer_kind(Game.state, Game.rng)
-	c.plan = {"kind": kind}
+	if regular != "":
+		kind = Regulars.kind_for(Game.state, regular)
+		Regulars.record(Game.state, regular)["visits"] += 1
+		Game.state.today["regulars"].append(Regulars.CAST[regular]["name"])
+		c.say(Regulars.CAST[regular]["name"], 2.0)
+	c.plan = {"kind": kind, "regular": regular}
 	match kind:
 		"singles":
 			c.walk([ShopLayout.DOOR_IN, Vector2(CASE_FRONT.x, ShopLayout.EXIT_Y), CASE_FRONT], _on_at_case)
@@ -442,8 +462,11 @@ func _spawn_customer() -> void:
 
 func _on_at_case(c: Customer) -> void:
 	c.face("up")
-	var plan := Economy.decide_single(Game.state, Packs, Game.rng)
+	var regular: String = c.plan.get("regular", "")
+	var plan := Regulars.decide_single(Game.state, Packs, regular, Game.rng) if regular != "" \
+		else Economy.decide_single(Game.state, Packs, Game.rng)
 	plan["kind"] = "singles"
+	plan["regular"] = regular
 	c.plan = plan
 	if plan["action"] == "buy":
 		Inventory.take(Game.state.inventory.singles, plan["single"], 1)   # reserved
@@ -453,12 +476,21 @@ func _on_at_case(c: Customer) -> void:
 		var reason: String = plan["reason"]
 		Game.state.today["left_" + reason] += 1
 		c.say({"empty": "...", "pricey": "$$?!", "browsing": "hmm"}[reason])
+		_regular_mood(c, reason)
 		_leave(c, true)
+
+
+## Loyalty bookkeeping when a regular leaves without buying.
+func _regular_mood(c: Customer, reason: String) -> void:
+	var id: String = c.plan.get("regular", "")
+	if id != "" and reason in ["empty", "pricey", "waiting"]:
+		Regulars.adjust(Game.state, id, -4.0 if reason != "waiting" else -6.0)
 
 
 func _join_queue(c: Customer, via: Array) -> void:
 	queue.append(c)
-	c.patience = PATIENCE_MIN
+	var id: String = c.plan.get("regular", "")
+	c.patience = PATIENCE_MIN * (1.5 if id != "" and Regulars.is_loyal(Game.state, id) else 1.0)
 	var pts: Array = via.duplicate()
 	pts.append(ShopLayout.queue_spot(queue.find(c)))
 	c.walk(pts, _on_in_line)
@@ -467,6 +499,7 @@ func _join_queue(c: Customer, via: Array) -> void:
 func _on_browsed(c: Customer) -> void:
 	var plan := Economy.decide(Game.state, Packs.boosters, Game.rng)
 	plan["kind"] = "packs"
+	plan["regular"] = c.plan.get("regular", "")
 	if plan["action"] == "buy":
 		plan["qty"] = Game.state.take_from_shelf(plan["shelf"], plan["qty"])
 		plan["product"] = Game.state.shelves[plan["shelf"]]["product"]
@@ -488,6 +521,7 @@ func _on_at_shelf(c: Customer) -> void:
 		var reason: String = c.plan["reason"]
 		Game.state.today["left_" + reason] += 1
 		c.say({"empty": "...", "pricey": "$$?!", "browsing": "hmm"}[reason])
+		_regular_mood(c, reason)
 		_leave(c, false)
 
 
@@ -523,6 +557,12 @@ func _serve(by_clerk := false) -> void:
 			_menu_buylist(c)
 		return
 	queue.pop_front()
+	var regular: String = plan.get("regular", "")
+	if regular != "":
+		Regulars.adjust(Game.state, regular, 2.0)
+		if plan.get("wish", false):
+			Regulars.wish_granted(Game.state, regular)
+			say("%s: \"%s\"" % [Regulars.CAST[regular]["name"], Regulars.line(regular, "happy", Game.rng)])
 	if plan["kind"] == "singles":
 		Game.state.record_single_sale(plan["price"])
 		_float_text("+" + GameDate.money(plan["price"]), Vector2(318, 112))
@@ -559,6 +599,7 @@ func _give_up(c: Customer) -> void:
 			else:
 				Inventory.add(Game.state.inventory.sealed, c.plan["product"], c.plan["qty"])
 	c.say("ugh..", 1.6)
+	_regular_mood(c, "waiting")
 	_leave(c, true)
 	_reflow_queue()
 
@@ -597,8 +638,36 @@ func _station_at(point: Vector2) -> Dictionary:
 	return {}
 
 
+func _customer_at(point: Vector2) -> Customer:
+	for c in customers:
+		if c.position.distance_to(point) < 12.0 or (c.position + Vector2(0, -10)).distance_to(point) < 12.0:
+			return c
+	return null
+
+
+const CROWD_LINES := ["Just looking.", "Any new sets out?", "Nice shop.", "Do you do trade-ins?", "Packs are so hyped right now."]
+
+
+func _talk(c: Customer) -> void:
+	var id: String = c.plan.get("regular", "")
+	if id == "":
+		c.say(CROWD_LINES[Game.rng.randi_range(0, CROWD_LINES.size() - 1)], 2.0)
+		return
+	var name: String = Regulars.CAST[id]["name"]
+	var want := Regulars.wish(Game.state, Packs, id, Game.rng)
+	c.say("hi!", 1.2)
+	if want != "":
+		say("%s: \"Looking for %s. I'd pay over market.\"" % [name, _card_name(want, 24)])
+	else:
+		say("%s: \"%s\"" % [name, Regulars.line(id, "greet", Game.rng)])
+
+
 func _on_interact(point: Vector2) -> void:
 	if phase != Phase.DAY:
+		return
+	var who := _customer_at(point)
+	if who != null:
+		_talk(who)
 		return
 	var st := _station_at(point)
 	if st.is_empty():

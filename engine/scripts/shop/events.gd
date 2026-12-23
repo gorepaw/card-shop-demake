@@ -104,7 +104,8 @@ static func run(state: ShopState, catalog: Node, event: Dictionary, rng: RandomN
 	var kind: String = event.get("kind", "")
 	var fee := int(event.get("fee", FEE_DEFAULT))
 	var res := {"kind": kind, "players": 0, "revenue": 0, "prizes": 0, "short_prizes": 0, "rep": 0.0}
-	var players := mini(interest(state, kind, fee, rng), seats(state))
+	var regulars := Regulars.locals_regulars(state) if kind == "locals" else 0
+	var players := mini(interest(state, kind, fee, rng) + regulars, seats(state))
 	if kind == "sealed":
 		var key: String = event.get("product", "")
 		var b: Dictionary = catalog.boosters.get(Inventory.split_sealed(key)[0], {})
@@ -126,6 +127,9 @@ static func run(state: ShopState, catalog: Node, event: Dictionary, rng: RandomN
 		res["prizes"] = given
 		res["short_prizes"] = prizes - given
 		res["rep"] = minf(0.3 * players, 4.0) - 2.0 * res["short_prizes"]
+		for id in Regulars.ids():
+			if Regulars.CAST[id]["tier"] in ["competitive", "kid"]:
+				Regulars.adjust(state, id, 2.0)
 		for card_key in meta_picks(catalog, state.date(), 3 if players >= 4 else 0, rng):
 			state.market.nudge(card_key, rng.randf_range(1.05, 1.15))
 	else:
@@ -145,6 +149,7 @@ static func is_month_end(state: ShopState) -> bool:
 ## National results: spikes the winning deck's cards, cools last month's
 ## hot ones. Returns the spiked card keys.
 static func nationals(state: ShopState, catalog: Node, rng: RandomNumberGenerator) -> Array:
+	Regulars.new_month(state)
 	for k in state.market.trend.keys():
 		if state.market.trend[k] > 1.3:
 			state.market.nudge(k, 0.85)

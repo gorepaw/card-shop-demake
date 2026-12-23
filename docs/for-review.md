@@ -38,6 +38,9 @@ no installer). Needs an OK before installing anything.
 ## Audio
 No sound yet. Needs a source: original chiptune, CC0 packs, or a contributor.
 
-## Story
+## Story and the regulars' cast
 The campaign needs an outline: the protagonist's backstory, the named
-regulars, the arc across the release calendar.
+regulars, the arc across the release calendar. Six placeholder regulars
+exist in `engine/scripts/shop/regulars.gd` (two kids, two competitive
+players, a collector, a parent) with one-line personalities. Their names,
+looks and lines are stand-ins: replace or confirm them.

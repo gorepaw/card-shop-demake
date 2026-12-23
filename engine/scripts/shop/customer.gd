@@ -15,9 +15,10 @@ var _bubble_label: Label
 var _bubble_time := 0.0
 
 
-func _init(rng: RandomNumberGenerator) -> void:
+func _init(rng: RandomNumberGenerator, variant := -1) -> void:
 	_sprite = AnimatedSprite2D.new()
-	var variant := rng.randi_range(0, SpriteSheets.CUSTOMER_VARIANTS - 1)
+	if variant < 0:
+		variant = rng.randi_range(0, SpriteSheets.CUSTOMER_VARIANTS - 1)
 	_sprite.sprite_frames = SpriteSheets.character_frames("res://assets/sprites/customers.png", variant)
 	_sprite.centered = false
 	_sprite.offset = Vector2(-8, -24)
