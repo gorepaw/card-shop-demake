@@ -43,6 +43,7 @@ func _init() -> void:
 	menu.process_mode = Node.PROCESS_MODE_ALWAYS
 	menu.chosen.connect(_on_chosen)
 	menu.cancelled.connect(_on_cancelled)
+	menu.adjusted.connect(_on_adjusted)
 	menu.hide()
 	add_child(menu)
 
@@ -286,6 +287,28 @@ func _on_chosen(i: int) -> void:
 		_end()
 	elif item.has("response"):
 		_respond(item["response"])
+
+
+## Left/Right in a long list (naming a card) jumps to the previous or next
+## starting letter.
+func _on_adjusted(i: int, delta: int) -> void:
+	if _ctx.is_empty() or _ctx["items"].size() < 20:
+		return
+	var items: Array = _ctx["items"]
+	var first := func(k: int) -> String: return str(items[k]["label"]).substr(0, 1).to_upper()
+	var here: String = first.call(i)
+	var j := i
+	while j + delta >= 0 and j + delta < items.size():
+		j += delta
+		if first.call(j) != here:
+			break
+	if delta < 0:   # land on the first item of that letter
+		var letter: String = first.call(j)
+		while j > 0 and first.call(j - 1) == letter:
+			j -= 1
+	menu.index = j
+	menu.set_items(_labels())
+	message.emit("Left/Right: jump by letter")
 
 
 func _on_cancelled() -> void:
