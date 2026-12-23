@@ -16,6 +16,11 @@ const PRICE_STEP := 25               # cents; x4 holding L
 const OPEN_PACK_CHANCE := 0.35
 const PACING_ITEMS := ["1 week = 1 month (~48 weeks)", "Real calendar days (~1,400 days)"]
 const CASE_FRONT := Vector2(240, 158)
+const TERMINAL_ITEMS := [
+	["Order stock", "order"], ["Open a pack", "open"], ["Backroom", "backroom"],
+	["Staff & renovation", "growth"], ["Events", "events"], ["Price guide", "guide"],
+	["Coming soon", "soon"], ["Save game", "save"], ["Log off", "off"],
+]
 const RARITY_ABBR := {
 	"common": "C", "short_print": "SP", "super_short_print": "SSP", "rare": "R", "super": "SR",
 	"parallel": "PR", "ultra": "UR", "gold": "GR", "secret": "ScR", "ultimate": "UtR", "ghost": "GhR",
@@ -51,6 +56,8 @@ var _clerk_timer := 0.0
 var _stock_timer := 0.0
 var _growth_ids: Array = []         # staff role or upgrade id per growth menu row
 var _dev_speed := 1.0               # --speed=<x>
+var _guide_uid := ""                # set shown in the price guide
+var _guide_rows: Array = []         # [price, printing] behind the price guide list
 var _auto_days := 0                 # --auto-days=<n>
 
 
@@ -109,6 +116,9 @@ func _dev_flags() -> void:
 		Game.state.event_tonight = {"kind": "locals", "fee": Game.state.event_fee}
 	if Game.has_user_flag("--events"):
 		_menu_events()
+	if Game.has_user_flag("--guide"):
+		_menu_guide_sets()
+		_menu_guide(_list_keys[0])
 	if Game.has_user_flag("--fill-case"):
 		for key in Game.state.inventory.sealed.keys():
 			for n in mini(6, Inventory.count(Game.state.inventory.sealed, key)):
@@ -661,7 +671,47 @@ func _menu_pick() -> void:
 
 func _menu_terminal(keep := false) -> void:
 	_open_menu("terminal", "TERMINAL  %s" % GameDate.money(Game.state.cash),
-		PackedStringArray(["Order stock", "Open a pack", "Backroom", "Staff & renovation", "Events", "Coming soon", "Save game", "Log off"]), keep)
+		PackedStringArray(TERMINAL_ITEMS.map(func(t): return t[0])), keep)
+
+
+func _menu_guide_sets(keep := false) -> void:
+	_list_keys.clear()
+	var items := PackedStringArray()
+	for uid in Distributor.available(Packs, Game.state.date()):
+		var b: Dictionary = Packs.boosters[uid]
+		if b.get("fixed", false):
+			continue
+		_list_keys.append(uid)
+		items.append("%s  %s" % [str(b.get("set_code", "")), str(b.get("name", uid)).substr(0, 26)])
+	if items.is_empty():
+		say("Nothing released yet.")
+		_menu_terminal(true)
+		return
+	_open_menu("guide_sets", "PRICE GUIDE  (unlimited, near mint)", items, keep)
+
+
+func _menu_guide(uid: String, keep := false) -> void:
+	_guide_uid = uid
+	var date: String = Game.state.date()
+	var rows := []
+	for pk in Packs.printings:
+		var p: Dictionary = Packs.printings[pk]
+		if p["set"] != uid or not Packs.cards.has(p["card"]):
+			continue
+		rows.append([Game.state.market.price(Packs, p, "unl", "nm", date, Banlists.market_limit(Packs, p["card"], date)), p])
+	rows.sort_custom(func(a, b): return a[0] > b[0])
+	_guide_rows = rows
+	var items := PackedStringArray()
+	for r in rows:
+		var p: Dictionary = r[1]
+		var trend: float = Game.state.market.card_trend(p["card"])
+		var arrow := " +" if trend > 1.1 else (" -" if trend < 0.9 else "")
+		items.append("%s %s %s%s" % [_card_name(p["card"], 18), RARITY_ABBR.get(p["rarity"], "?"), GameDate.money(r[0]), arrow])
+	if items.is_empty():
+		say("No card data for that set.")
+		_menu_guide_sets(true)
+		return
+	_open_menu("guide", "%s  %d cards" % [str(Packs.boosters[uid].get("set_code", "")), rows.size()], items, keep)
 
 
 func _menu_events(keep := false) -> void:
@@ -1020,24 +1070,25 @@ func _on_chosen(i: int) -> void:
 			say("Stocked %d." % moved)
 			_menu_shelf(_ctx)
 		"terminal":
-			match i:
-				0: _menu_order()
-				1: _menu_open_pack()
-				2:
+			match TERMINAL_ITEMS[i][1]:
+				"order": _menu_order()
+				"open": _menu_open_pack()
+				"backroom":
 					var inv: Inventory = Game.state.inventory
 					say("Backroom: %d sealed  |  %d singles  |  %d in your deck" % [
 						Inventory.total(inv.sealed), Inventory.total(inv.singles), Inventory.total(inv.deck)])
-				3: _menu_growth()
-				4: _menu_events()
-				5:
+				"growth": _menu_growth()
+				"events": _menu_events()
+				"guide": _menu_guide_sets()
+				"soon":
 					var soon := Distributor.upcoming(Packs, Game.state.date(), 1)
 					if soon.is_empty():
 						say("No more releases announced.")
 					else:
 						var b: Dictionary = Packs.boosters[soon[0]]
 						say("Next release: %s (%s)" % [b["name"], GameDate.short(b["release_date"])])
-				6: say("Saved." if Game.save_game() else "Save failed!")
-				7: _close_menu()
+				"save": say("Saved." if Game.save_game() else "Save failed!")
+				"off": _close_menu()
 		"order":
 			var avail := Distributor.available(Packs, Game.state.date())
 			if i < avail.size():
@@ -1085,6 +1136,13 @@ func _on_chosen(i: int) -> void:
 			_choose_growth(i)
 		"events":
 			_choose_event(i)
+		"guide_sets":
+			_menu_guide(_list_keys[i])
+		"guide":
+			var p: Dictionary = _guide_rows[i][1]
+			var uid := _guide_uid
+			_view("PRICE GUIDE", [{"card": Packs.cards[p["card"]], "rarity": p["rarity"], "set": p["set"],
+				"number": p.get("number", "")}], func(): _menu_guide(uid, true))
 		"buylist":
 			if i == Economy.OFFERS.size():
 				_view("THEIR CARDS", _seller.plan["cards"], func(): _menu_buylist(_seller, true))
@@ -1096,7 +1154,8 @@ func _on_cancelled() -> void:
 	match _mode:
 		"shelf", "terminal": _close_menu()
 		"pick": _menu_shelf(_ctx, true)
-		"order", "open", "growth", "events": _menu_terminal(true)
+		"order", "open", "growth", "events", "guide_sets": _menu_terminal(true)
+		"guide": _menu_guide_sets(true)
 		"case", "buylist", "table": _close_menu()
 		"deck", "deckadd": _menu_table(true)
 		"deckcard": _menu_deck(true)
