@@ -51,16 +51,16 @@ def setcodes(packed):
 
 def rows(db):
     con = sqlite3.connect(f"file:{db}?mode=ro", uri=True)
-    for r in con.execute("select id, alias, setcode, type, atk, def, level, race, attribute from datas"):
+    for r in con.execute("select id, alias, setcode, type, atk, def, level, race, attribute, category from datas"):
         yield r
     con.close()
 
 
 def entry(r):
-    cid, alias, setcode, typ, atk, df, level, race, attr = r
+    cid, alias, setcode, typ, atk, df, level, race, attr, category = r
     return {"alias": alias, "setcodes": setcodes(setcode), "type": typ, "attack": atk, "defense": df,
             "level": level & 0xFF, "lscale": (level >> 24) & 0xFF, "rscale": (level >> 16) & 0xFF,
-            "race": race, "attribute": attr}
+            "race": race, "attribute": attr, "category": category or 0}
 
 
 def main():
