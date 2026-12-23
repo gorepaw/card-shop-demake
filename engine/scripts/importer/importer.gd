@@ -97,7 +97,8 @@ static func build(bytes: PackedByteArray, out_dir: String, with_art := true) -> 
 		if art.has(c["id"]):
 			c["art"] = "art/%s.png" % c["id"]
 	if with_art and _has_static(layout, "ui_assets"):
-		err = _write_ui(out_dir.path_join("ui"), layout.ui_assets(bytes), layout.get("UI_GLYPH_W"))
+		var meta: Dictionary = layout.ui_meta(bytes) if _has_static(layout, "ui_meta") else {}
+		err = _write_ui(out_dir.path_join("ui"), layout.ui_assets(bytes), layout.get("UI_GLYPH_W"), meta)
 		if err != OK:
 			return _result(key, 0, "cannot write duel graphics: %s" % error_string(err))
 
@@ -123,7 +124,9 @@ static func _has_static(script: Script, method: String) -> bool:
 
 
 ## ui/<name>.png plus ui/ui.json ({name: {w, h, glyph_w?}}), like importer.py.
-static func _write_ui(ui_dir: String, images: Dictionary, glyph_w) -> Error:
+## `meta` (the layout's ui_meta(), e.g. "terrain_for") is merged into the
+## manifest as non-image entries; they have no PNG, so DuelSkin skips them.
+static func _write_ui(ui_dir: String, images: Dictionary, glyph_w, meta := {}) -> Error:
 	var err := DirAccess.make_dir_recursive_absolute(ui_dir)
 	if err != OK:
 		return err
@@ -136,6 +139,7 @@ static func _write_ui(ui_dir: String, images: Dictionary, glyph_w) -> Error:
 		manifest[name] = {"w": img.get_width(), "h": img.get_height()}
 		if glyph_w is Dictionary and glyph_w.has(name):
 			manifest[name]["glyph_w"] = glyph_w[name]
+	manifest.merge(meta, true)
 	return _write_json(ui_dir.path_join("ui.json"), manifest)
 
 

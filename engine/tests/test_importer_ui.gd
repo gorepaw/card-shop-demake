@@ -1,6 +1,6 @@
 extends RefCounted
 ## In-game importer's duel graphics match the Python importer's, pixel for
-## pixel. Needs the player's EDS dump at the repo root and a Python build in
+## pixel, and so does the field spell -> terrain map. Needs the player's EDS dump at the repo root and a Python build in
 ## packs/local/eds-usa; skipped otherwise. Prints no card or pixel data.
 
 
@@ -12,9 +12,21 @@ func run(t) -> void:
 		t.skipped += 1
 		print("SKIP test_importer_ui (no dump or no Python build)")
 		return
-	var ui: Dictionary = LayoutEdsUsa.ui_assets(FileAccess.get_file_as_bytes(rom))
+	var bytes := FileAccess.get_file_as_bytes(rom)
+	var ui: Dictionary = LayoutEdsUsa.ui_assets(bytes)
+	var meta: Dictionary = LayoutEdsUsa.ui_meta(bytes)
 	var manifest: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(ref.path_join("ui.json")))
+	# Non-image entries (ui_meta) sit next to the assets in the manifest.
+	var terrain_ref: Dictionary = manifest.get("terrain_for", {})
+	for key in meta:
+		manifest.erase(key)
 	t.check("same asset names", ui.keys().size() == manifest.size() and manifest.keys().all(func(k): return ui.has(k)))
+	var terrain: Dictionary = meta["terrain_for"]
+	t.check("terrain_for matches Python (%d vs %d)" % [terrain.size(), terrain_ref.size()],
+		not terrain.is_empty() and terrain.size() == terrain_ref.size()
+		and terrain_ref.keys().all(func(k): return terrain.get(k, -1) == int(terrain_ref[k])))
+	t.check("terrain indices are terrain assets",
+		terrain.values().all(func(i): return ui.has("terrain_%d" % i)))
 	var differ := []
 	for name in manifest:
 		if not ui.has(name):

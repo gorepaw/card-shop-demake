@@ -27,3 +27,5 @@ engine's per-card scripts, so a card is duelable when its passcode has a script.
 3. Implement `layouts/<key>.py` to emit `cards.json`, `boosters.json`, and `art/`.
    Optionally return `result["ui"]` ({name: (w, h, rows)}) for duel-screen
    graphics; they are written to `ui/<name>.png` with a `ui/ui.json` manifest.
+   `result["ui_meta"]` ({key: JSON value}) adds non-image entries to that
+   manifest, e.g. `"terrain_for": {passcode: terrain index}`.

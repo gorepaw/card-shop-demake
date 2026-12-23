@@ -133,7 +133,7 @@ alignment, so the next sheet can start 2 bytes after the previous ends.
 | 0x67EE5C | 2 tiles | "LP" label | lp_label |
 | 0x67EE9C | 12 tiles | phase letters D S M1 B M2 E, highlighted then normal | phase_*, phase_*_off |
 | 0x68147C / 0x68149C | palette / 9 tiles | BG bank 8 misc (not exported) | |
-| 0x684EFC | 16 tiles | window corners (not exported) | |
+| 0x684EFC | 16 BG tiles (4 used, 2x2 row-major), BG palette 1 | X-over-hourglass mark drawn on empty zones that are locked (code at 0x60F38, check at 0x8940) | zone_locked |
 | 0x63840C / 0x63842C | palette / 16 tiles | small font: 0-9 (glyph in columns 1-3, drawn 4 px apart), ATK (2 tiles), DEF (2 tiles), ?, x | digits_small (4 px glyphs), label_atk, label_def |
 | 0x198950 | u32 ptr | icon palettes: [attr] for attributes 1-6, then 0, spell 0x198970, trap 0x198974, divine 0x198978 | |
 | 0x19897C | u32 ptr | 16x16 OBJ icon tiles (2x2, 1D), same slots | icon_attr_*, icon_spell, icon_trap, icon_attr_divine |
@@ -141,11 +141,30 @@ alignment, so the next sheet can start 2 bytes after the previous ends.
 | 0x1989D4 | u32 ptr[6] | 16x16 sheets: counter, field, equip, continuous, quick-play, ritual | icon_<type> |
 | 0x637394 / 0x637454 | 6 tiles / palette | 8x8 duel versions of the same, same order | icon_<type>_small |
 | 0x1989F0 | u32 ptr[20] | 16x16 race icon sheets, race order 1-20 | icon_race_<race> |
-| 0x67FC3C / 0x67FC5C | palette / 64 tiles | 16x16 duel command icons (not exported) | |
-| 0x68045C / 0x68047C | palette / 128 tiles | command name labels, text (not exported) | |
-| 0x68467C / 0x68487C | palette / 3 x 12 tiles | sword and shield battle markers (not exported) | |
-| 0x68167C / 0x68187C | palette / tiles | A/B button prompts, YES/NO (not exported) | |
-| 0x68557C / 0x68559C | palette / 64 tiles | "Wait..." indicator (not exported) | |
+| 0x67FC3C / 0x67FC5C | palette / 16 x 16x16 OBJ cells (2x2 tiles) | duel command icons, 13 used, command order below | cmd_<command> |
+| 0x68045C / 0x68047C | palette / 16 x 32x16 OBJ cells (4x2 tiles) | command name labels, same order | cmd_<command>_label |
+| 0x68467C / 0x68487C | palette / 3 sets x 3 frames of 16x16 (12 tiles per set) | battle markers: sword, shield, shield with an X emblem; frames turn the marker edge-on | marker_sword, marker_shield, marker_shield_x (+ _1, _2) |
+| 0x68167C / 0x68187C | palette / 10 x 16x16 | A button (5 frames), then B button (5 frames) | prompt_a, prompt_b (+ _1.._4) |
+| 0x681D7C | 8 tiles, palette 0x68167C | small arrow and card icons (not exported) | |
+| 0x681E7C | 2 x 32x16 (4x2 tiles), palette 0x68167C | YES, NO | prompt_yes, prompt_no |
+| 0x68557C / 0x68559C | palette / 2 x 64x32 (8x4 tiles) | "Wait..." indicator, 2 frames | wait, wait_1 |
+
+OBJ cells use 1D mapping, which is row-major within a cell, so all of the
+above read as row-major tiles. Animation frames are exported as `<name>`,
+`<name>_1`, ...
+
+The OBJ loader (0x60578) puts palettes in OBJ slots 0 (0x67793C), 1
+(0x67795C), 2 (command icons), 3 (labels), 4 (prompts), 5 (markers), 6
+(wait), and tiles at OBJ tile 0x000 (cursor), 0x040 (card back), 0x080-0x1C0
+(frames), 0x200/0x20C/0x218 (marker sets), 0x224 (command icons), 0x264
+(labels), 0x2E4 (A/B), 0x30C (YES/NO, from 0x681E7C), 0x31C (0x681D7C),
+0x324 (wait). The command menu (0x1D850 icons, 0x1D960 labels) walks a
+13-bit command mask; icon tile = 0x224 + 4 * bit, label = 0x264 + 8 * bit.
+Command order: view, def_pos, atk_pos, flip, set, summon, activate, attack,
+draw, surrender, fusion, sp_summon, sp_summon_def (the last two share a
+label; the icons show attack and defense position). Marker sets are drawn
+by 0x6120C with tile base 0x20C or 0x218 chosen per linked-card type
+(jump table at 0x613A0).
 
 Icon selection (code at 0x5AE8): race 21 uses the trap icon, 22 spell, 24
 divine; monsters use the attribute slot. Spell/trap type icon index = (stats
@@ -159,7 +178,8 @@ by subtype.
 The field sheet uses map columns 0-29 and rows 9-30 of BG1 (240x176 px; the
 duel scrolls BG1 vertically). Index-0 pixels and empty cells show BG0, which
 repeats the 32x32 terrain from the terrain table (entry 0 = default field;
-entry chosen by the low nibble of duel state byte 0x020192E0 + 0x1ACC).
+entry chosen by the low nibble of duel state byte 0x020192E0 + 0x1ACC; see
+"Field terrain selection").
 `field` = overlay over terrain_0; `field_overlay` keeps the transparency.
 Layout in map tiles: zones are 4x4 at columns 5, 9, 13, 17, 21; opponent spell
 row 10, opponent monster row 14, LP boxes rows 18-21 (player columns 4-12,
@@ -170,6 +190,39 @@ look the same. LP digits go into BG2 at 5 digits, tile = 0x244 + set * 10 +
 digit (code at 0x608BC); phase letters at BG2 index 0x286 (player) and 0x273
 (opponent), highlighted tile = normal - 6 (0x60964).
 
+### Field terrain selection
+
+Duel actions are queued as 8-byte records {u16 opcode | 0x8000 for the
+second player, u16 arg1, u16 arg2, u16 arg3} by 0x1EC58 (r0-r3) into a list
+at 0x020185C0 + 8 (count at +0x808). The runner (0x1ECA8) copies one into
+0x020185C0 and dispatches on opcode & 0xFFF through a 229-entry jump table at
+0x1ECEC. Opcode 0x11 (handler 0x16488) calls the terrain loader 0x6044C with
+arg1 and stores arg1 & 0xF into the low nibble of 0x020192E0 + 0x1ACC, which
+the duel screen setup (0x60A16) reads back.
+
+Pushers of opcode 0x11:
+- 0x30F84, the field spell activation handler: card id = u16 at the effect
+  context & 0x7FF, card number from the card number table, terrain index =
+  0x8300(card number), push(0x11, terrain, 1, 0).
+- 0x1F942: duel start, arg1 = low nibble of 0x03000040 + 0x488A (the duel's
+  default terrain, set outside the card data).
+- 0x17542, 0x18AAE, 0x18BAA, 0x18CDA: arg1 = 0 (back to the default field
+  when the field card leaves).
+
+0x8300 is a compiled switch over card numbers (a compare tree, no data
+table): 14 cases returning 1-14, default 0. The importer runs it with a
+tiny Thumb interpreter (`_thumb_call`: shifts, add/sub/mov/cmp, PC-relative
+loads, branches, bx lr) for every record's card number and writes the
+non-zero results to `ui/ui.json` as `"terrain_for": {passcode: index}`. In
+this dump 13 records with a passcode hit a case (13 distinct indices, which
+use 8 distinct terrain sheets, none of them the default); one case matches
+no card record.
+
+The card effect table holds 24-byte records {u32 card number, u32
+activation handler, 4 more u32} in card number order (as far as checked);
+the 14 records whose handler is 0x08030F85 are the field spell cases (first
+at 0x19AE6C). It is not needed for the terrain map.
+
 ## Verification
 
 - Stats: Blue-Eyes White Dragon, Dark Magician, Celtic Guardian match known
@@ -177,6 +230,10 @@ digit (code at 0x608BC); phase letters at BG2 index 0x286 (player) and 0x273
 - Passwords: the table offset is referenced by the password search code
   (literal at 0x7C35C, 820 entries); anchor cards match known passcodes.
 - Art: rendered several cards and checked visually.
+- Duel UI: every exported asset rendered and checked visually; command
+  icons line up with their labels.
+- Terrain map: the 13 cards it covers are exactly the records whose stats
+  say field spell.
 - Packs: every listed card number resolves through the card number table.
 
 ## Open questions

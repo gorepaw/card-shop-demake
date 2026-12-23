@@ -204,6 +204,22 @@ const TYPE_ICON_TILES := 0x637394
 const TYPE_ICON_PAL := 0x637454
 const SPELL_TRAP_TYPES: Array[String] = ["counter", "field", "equip", "continuous", "quickplay", "ritual"]
 const PHASES: Array[String] = ["dp", "sp", "m1", "bp", "m2", "ep"]
+const CMD_ICONS := 0x67FC5C
+const CMD_ICONS_PAL := 0x67FC3C
+const CMD_LABELS := 0x68047C
+const CMD_LABELS_PAL := 0x68045C
+## Command order (bit order of the duel's command mask, see eds_usa.md).
+const COMMANDS: Array[String] = ["view", "def_pos", "atk_pos", "flip", "set", "summon", "activate",
+	"attack", "draw", "surrender", "fusion", "sp_summon", "sp_summon_def"]
+const MARKERS := 0x68487C
+const MARKERS_PAL := 0x68467C
+const MARKER_NAMES: Array[String] = ["sword", "shield", "shield_x"]
+const PROMPTS := 0x68187C
+const PROMPTS_PAL := 0x68167C
+const WAIT := 0x68559C
+const WAIT_PAL := 0x68557C
+const ZONE_LOCKED := 0x684EFC
+const FIELD_TERRAIN_FN := 0x8300   # Thumb function: card number -> terrain index (0 = none)
 const UI_GLYPH_W := {"digits": 8, "digits_1": 8, "digits_2": 8, "digits_3": 8, "digits_4": 8,
 	"digits_5": 8, "digits_small": 4}
 
@@ -338,4 +354,120 @@ static func ui_assets(data: PackedByteArray) -> Dictionary:
 		ui["icon_%s_small" % SPELL_TRAP_TYPES[n]] = _ui_tiles(data, TYPE_ICON_TILES + 32 * n, 1, 1, TYPE_ICON_PAL)
 	for r in RACES.size():
 		ui["icon_race_" + RACES[r]] = _sheet_image(data, GbaData.ptr(data, RACE_ICONS + 4 * r))
+
+	# OBJ cells use 1D mapping (row-major within a cell). Animation frames are
+	# <name>, <name>_1, <name>_2, ...
+	for n in COMMANDS.size():
+		ui["cmd_" + COMMANDS[n]] = _ui_tiles(data, CMD_ICONS + 128 * n, 2, 2, CMD_ICONS_PAL)
+		ui["cmd_%s_label" % COMMANDS[n]] = _ui_tiles(data, CMD_LABELS + 256 * n, 4, 2, CMD_LABELS_PAL)
+	for n in MARKER_NAMES.size():
+		_ui_frames(ui, data, "marker_" + MARKER_NAMES[n], MARKERS + 384 * n, 3, 2, 2, MARKERS_PAL)
+	_ui_frames(ui, data, "prompt_a", PROMPTS, 5, 2, 2, PROMPTS_PAL)
+	_ui_frames(ui, data, "prompt_b", PROMPTS + 5 * 128, 5, 2, 2, PROMPTS_PAL)
+	ui["prompt_yes"] = _ui_tiles(data, PROMPTS + 0x600, 4, 2, PROMPTS_PAL)
+	ui["prompt_no"] = _ui_tiles(data, PROMPTS + 0x700, 4, 2, PROMPTS_PAL)
+	_ui_frames(ui, data, "wait", WAIT, 2, 8, 4, WAIT_PAL)
+	ui["zone_locked"] = _ui_tiles(data, ZONE_LOCKED, 2, 2, OBJ_PAL)
 	return ui
+
+
+static func _ui_frames(ui: Dictionary, data: PackedByteArray, name: String, base: int, n: int,
+		wt: int, ht: int, pal_off: int) -> void:
+	for f in n:
+		ui[name if f == 0 else "%s_%d" % [name, f]] = _ui_tiles(data, base + f * wt * ht * 32, wt, ht, pal_off)
+
+
+## Non-image duel data for ui.json, like ui_meta() in eds_usa.py.
+## "terrain_for": {passcode string: terrain index} for each field spell.
+static func ui_meta(data: PackedByteArray) -> Dictionary:
+	var terrain_for := {}
+	for card_id in range(1, N_RECORDS):
+		var code := passcode(data, card_id)
+		if code == 0:
+			continue
+		var terrain := _thumb_call(data, FIELD_TERRAIN_FN, data.decode_u16(CARD_NUMBERS + 2 * card_id))
+		if terrain > 0 and terrain < TERRAIN_COUNT and not terrain_for.has(str(code)):
+			terrain_for[str(code)] = terrain
+	return {"terrain_for": terrain_for}
+
+
+## Runs a small leaf Thumb function from the ROM with r0 = arg and returns r0,
+## or -1 on an unsupported instruction or if it does not return. Only what a
+## compiled switch needs; port of _thumb_call() in eds_usa.py.
+static func _thumb_call(data: PackedByteArray, entry: int, arg: int, max_steps := 256) -> int:
+	const M := 0xFFFFFFFF
+	var r := PackedInt64Array([arg & M, 0, 0, 0, 0, 0, 0, 0])
+	var f := [0, 0, 0, 0]  # n z c v
+	var pc := entry
+	for _step in max_steps:
+		var h := data.decode_u16(pc)
+		var nxt := pc + 2
+		var op := h >> 11
+		if op <= 1:  # lsls / lsrs rd, rm, #imm5
+			var rm := r[(h >> 3) & 7]
+			var imm := (h >> 6) & 31
+			var res: int
+			if op == 0:
+				if imm:
+					f[2] = (rm >> (32 - imm)) & 1
+				res = (rm << imm) & M
+			else:
+				if imm == 0:
+					imm = 32
+				f[2] = (rm >> (imm - 1)) & 1
+				res = rm >> imm
+			r[h & 7] = res
+			f[0] = res >> 31
+			f[1] = int(res == 0)
+		elif op == 3:  # adds / subs rd, rn, rm|#imm3
+			var x := (h >> 6) & 7
+			var b: int = x if h & 0x400 else r[x]
+			r[h & 7] = _thumb_alu(r[(h >> 3) & 7], b, h & 0x200 != 0, f)
+		elif op >= 4 and op <= 7:  # movs / cmp / adds / subs rd, #imm8
+			var rd := (h >> 8) & 7
+			var imm := h & 0xFF
+			if op == 4:
+				r[rd] = imm
+				f[0] = 0
+				f[1] = int(imm == 0)
+			elif op == 5:
+				_thumb_alu(r[rd], imm, true, f)
+			else:
+				r[rd] = _thumb_alu(r[rd], imm, op == 7, f)
+		elif h & 0xFFC0 == 0x4280:  # cmp rn, rm
+			_thumb_alu(r[h & 7], r[(h >> 3) & 7], true, f)
+		elif op == 9:  # ldr rd, [pc, #imm8 * 4]
+			r[(h >> 8) & 7] = data.decode_u32(((pc + 4) & ~3) + 4 * (h & 0xFF))
+		elif h >> 12 == 0xD and ((h >> 8) & 0xF) < 14:  # b<cond>
+			var n: bool = f[0] == 1
+			var z: bool = f[1] == 1
+			var c: bool = f[2] == 1
+			var v: bool = f[3] == 1
+			var take: bool = [z, not z, c, not c, n, not n, v, not v, c and not z, not c or z,
+				n == v, n != v, not z and n == v, z or n != v][(h >> 8) & 0xF]
+			if take:
+				nxt = pc + 4 + 2 * ((h & 0xFF) ^ 0x80) - 0x100
+		elif op == 0x1C:  # b
+			nxt = pc + 4 + 2 * ((h & 0x7FF) ^ 0x400) - 0x800
+		elif h == 0x4770:  # bx lr
+			return r[0]
+		else:
+			return -1
+		pc = nxt
+	return -1
+
+
+## a - b (subtract) or a + b on 32-bit values; sets f = [n, z, c, v].
+static func _thumb_alu(a: int, b: int, subtract: bool, f: Array) -> int:
+	var res: int
+	if subtract:
+		res = (a - b) & 0xFFFFFFFF
+		f[2] = int(a >= b)
+		f[3] = ((a ^ b) & (a ^ res)) >> 31
+	else:
+		res = (a + b) & 0xFFFFFFFF
+		f[2] = (a + b) >> 32
+		f[3] = (~(a ^ b) & (a ^ res) & 0x80000000) >> 31
+	f[0] = res >> 31
+	f[1] = int(res == 0)
+	return res

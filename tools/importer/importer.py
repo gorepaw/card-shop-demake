@@ -140,6 +140,9 @@ def write_pack(entry: dict, result: dict, out: Path) -> None:
             manifest[name] = {"w": w, "h": h}
             if name in glyph_w:
                 manifest[name]["glyph_w"] = glyph_w[name]
+        # Non-image entries (e.g. "terrain_for") go into the manifest as-is;
+        # they have no PNG, so skin loaders skip them.
+        manifest.update(result.get("ui_meta", {}))
         dump("ui/ui.json", manifest)
 
 

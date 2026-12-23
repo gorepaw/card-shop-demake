@@ -174,6 +174,22 @@ TYPE_ICON_TILES = 0x637394  # 8x8 duel versions, same order; palette 0x637454
 TYPE_ICON_PAL = 0x637454
 SPELL_TRAP_TYPES = ("counter", "field", "equip", "continuous", "quickplay", "ritual")
 PHASES = ("dp", "sp", "m1", "bp", "m2", "ep")
+CMD_ICONS = 0x67FC5C        # 16 x 16x16 OBJ cells (2x2 tiles, 1D); 13 used; palette 0x67FC3C
+CMD_ICONS_PAL = 0x67FC3C
+CMD_LABELS = 0x68047C       # 16 x 32x16 OBJ cells (4x2 tiles), same order; palette 0x68045C
+CMD_LABELS_PAL = 0x68045C
+# Command order (bit order of the duel's command mask, see eds_usa.md).
+COMMANDS = ("view", "def_pos", "atk_pos", "flip", "set", "summon", "activate", "attack",
+            "draw", "surrender", "fusion", "sp_summon", "sp_summon_def")
+MARKERS = 0x68487C          # 3 sets x 3 frames of 16x16 OBJ cells; palette 0x68467C
+MARKERS_PAL = 0x68467C
+MARKER_NAMES = ("sword", "shield", "shield_x")
+PROMPTS = 0x68187C          # A x5 frames, B x5 frames (16x16); YES, NO (32x16) at +0x600
+PROMPTS_PAL = 0x68167C
+WAIT = 0x68559C             # 2 frames of 64x32 (8x4 tiles); palette 0x68557C
+WAIT_PAL = 0x68557C
+ZONE_LOCKED = 0x684EFC      # 16x16 BG tiles (2x2, row-major), BG palette 1 (= OBJ_PAL)
+FIELD_TERRAIN_FN = 0x8300   # Thumb function: card number -> terrain index (0 = none)
 
 
 def _pal(data: bytes, off: int) -> list:
@@ -288,7 +304,105 @@ def ui_assets(data: bytes) -> dict:
         ui[f"icon_{kind}_small"] = _tiles(data, TYPE_ICON_TILES + 32 * n, 1, 1, TYPE_ICON_PAL)
     for race, name in RACES.items():
         ui[f"icon_race_{name}"] = _sheet_image(data, gba.ptr(data, RACE_ICONS + 4 * (race - 1)))
+
+    # Duel commands, battle markers, button prompts. OBJ cells use 1D mapping,
+    # which is row-major within a cell, so _tiles reads them directly.
+    # Animation frames are exported as <name>, <name>_1, <name>_2, ...
+    def frames(name, base, n, wt, ht, pal_off):
+        for f in range(n):
+            ui[name if f == 0 else f"{name}_{f}"] = _tiles(data, base + f * wt * ht * 32, wt, ht, pal_off)
+
+    for n, cmd in enumerate(COMMANDS):
+        ui[f"cmd_{cmd}"] = _tiles(data, CMD_ICONS + 128 * n, 2, 2, CMD_ICONS_PAL)
+        ui[f"cmd_{cmd}_label"] = _tiles(data, CMD_LABELS + 256 * n, 4, 2, CMD_LABELS_PAL)
+    for n, marker in enumerate(MARKER_NAMES):
+        frames(f"marker_{marker}", MARKERS + 384 * n, 3, 2, 2, MARKERS_PAL)
+    frames("prompt_a", PROMPTS, 5, 2, 2, PROMPTS_PAL)
+    frames("prompt_b", PROMPTS + 5 * 128, 5, 2, 2, PROMPTS_PAL)
+    ui["prompt_yes"] = _tiles(data, PROMPTS + 0x600, 4, 2, PROMPTS_PAL)
+    ui["prompt_no"] = _tiles(data, PROMPTS + 0x700, 4, 2, PROMPTS_PAL)
+    frames("wait", WAIT, 2, 8, 4, WAIT_PAL)
+    ui["zone_locked"] = _tiles(data, ZONE_LOCKED, 2, 2, OBJ_PAL)
     return ui
+
+
+def _thumb_call(data: bytes, entry: int, arg: int, max_steps: int = 256) -> int | None:
+    """Runs a small leaf Thumb function from the ROM with r0 = arg; returns r0.
+
+    Only what a compiled switch needs: shifts, add/sub/mov/cmp, PC-relative
+    loads, branches, bx lr. None on anything else or when it does not return.
+    """
+    m = 0xFFFFFFFF
+    r = [0] * 8
+    r[0] = arg & m
+    n = z = c = v = 0
+    pc = entry
+
+    def sub(a, b):
+        res = (a - b) & m
+        return res, res >> 31, int(res == 0), int(a >= b), ((a ^ b) & (a ^ res)) >> 31
+
+    def add(a, b):
+        res = (a + b) & m
+        return res, res >> 31, int(res == 0), (a + b) >> 32, (~(a ^ b) & (a ^ res) & 0x80000000) >> 31
+
+    for _ in range(max_steps):
+        h = gba.u16(data, pc)
+        nxt = pc + 2
+        op = h >> 11
+        if op <= 1:                                   # lsls / lsrs rd, rm, #imm5
+            rd, rm, imm = h & 7, h >> 3 & 7, h >> 6 & 31
+            if op == 0:
+                if imm:
+                    c = r[rm] >> (32 - imm) & 1
+                res = r[rm] << imm & m
+            else:
+                imm = imm or 32
+                c, res = r[rm] >> (imm - 1) & 1, r[rm] >> imm
+            r[rd], n, z = res, res >> 31, int(res == 0)
+        elif op == 3:                                 # adds / subs rd, rn, rm|#imm3
+            rd, rn, x = h & 7, h >> 3 & 7, h >> 6 & 7
+            b = x if h & 0x400 else r[x]
+            r[rd], n, z, c, v = (sub if h & 0x200 else add)(r[rn], b)
+        elif 4 <= op <= 7:                            # movs / cmp / adds / subs rd, #imm8
+            rd, imm = h >> 8 & 7, h & 0xFF
+            if op == 4:
+                r[rd], n, z = imm, 0, int(imm == 0)
+            elif op == 5:
+                _, n, z, c, v = sub(r[rd], imm)
+            else:
+                r[rd], n, z, c, v = (add if op == 6 else sub)(r[rd], imm)
+        elif h & 0xFFC0 == 0x4280:                    # cmp rn, rm
+            _, n, z, c, v = sub(r[h & 7], r[h >> 3 & 7])
+        elif op == 9:                                 # ldr rd, [pc, #imm8 * 4]
+            r[h >> 8 & 7] = gba.u32(data, ((pc + 4) & ~3) + 4 * (h & 0xFF))
+        elif h >> 12 == 0xD and h >> 8 & 0xF < 14:    # b<cond>
+            take = (z, not z, c, not c, n, not n, v, not v, c and not z, not c or z,
+                    n == v, n != v, not z and n == v, z or n != v)[h >> 8 & 0xF]
+            if take:
+                nxt = pc + 4 + 2 * ((h & 0xFF) ^ 0x80) - 0x100
+        elif op == 0x1C:                              # b
+            nxt = pc + 4 + 2 * ((h & 0x7FF) ^ 0x400) - 0x800
+        elif h == 0x4770:                             # bx lr
+            return r[0]
+        else:
+            return None
+        pc = nxt
+    return None
+
+
+def ui_meta(data: bytes) -> dict:
+    """Non-image duel data for ui.json. "terrain_for": {passcode: terrain index}
+    for each field spell, from the game's own card number -> terrain function."""
+    terrain_for = {}
+    for card_id in range(1, N_RECORDS):
+        code = passcode(data, card_id)
+        if code is None:
+            continue
+        terrain = _thumb_call(data, FIELD_TERRAIN_FN, gba.u16(data, CARD_NUMBERS + 2 * card_id))
+        if terrain and terrain < TERRAIN_COUNT and str(code) not in terrain_for:
+            terrain_for[str(code)] = terrain
+    return {"terrain_for": terrain_for}
 
 
 UI_GLYPH_W = {"digits": 8, **{f"digits_{n}": 8 for n in range(1, 6)}, "digits_small": 4}
@@ -320,4 +434,5 @@ def extract(data: bytes, with_art: bool = True) -> dict:
     if with_art:
         result["ui"] = ui_assets(data)
         result["ui_glyph_w"] = UI_GLYPH_W
+        result["ui_meta"] = ui_meta(data)
     return result

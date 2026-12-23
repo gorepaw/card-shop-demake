@@ -88,8 +88,9 @@ Done:
 
 Next:
 - Signature decks for the story cast (needs the cast, see for-review)
-- Field terrains per field spell (15 extracted, mapping unknown); command
-  icons and prompts from the dump (located, not yet extracted)
+- Duel screen: use the dump's field terrain per field spell (ui.json
+  "terrain_for"), command icons, battle markers and A/B/YES/NO prompts
+  (all extracted, not yet drawn)
 
 ## M4: Shop meets duels
 - Tournament nights, customer challenges, trade-ins, a singles market
