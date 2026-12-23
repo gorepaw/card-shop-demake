@@ -93,6 +93,51 @@ static func for_regular(catalog: Node, state: ShopState, id: String) -> Dictiona
 	return build(catalog, state.date(), Regulars.CAST[id]["tier"], rng)
 
 
+## A sealed deck from a pool of card keys (what someone opened): the
+## strongest cards by the usual mix, then the best of the rest, up to 40.
+## Fusions in the pool go to the extra deck; ritual monsters stay out, and
+## at most two monsters need two tributes.
+static func from_pool(catalog: Node, keys: Array, date: String) -> Dictionary:
+	var restricted := Banlists.ever_restricted(catalog)
+	var by_kind := {"monster": [], "spell": [], "trap": []}
+	var extra: Array[int] = []
+	for k in keys:
+		var key := str(k)
+		var c: Dictionary = catalog.cards.get(key, {})
+		if not key.is_valid_int() or c.is_empty():
+			continue
+		var types: Array = c.get("monster_types", [])
+		if "fusion" in types:
+			if extra.size() < 15:
+				extra.append(int(key))
+			continue
+		if "ritual" in types or not by_kind.has(c.get("kind", "")):
+			continue
+		by_kind[c["kind"]].append(key)
+	var score := func(k: String) -> float: return Events.power(catalog, k, date, restricted)
+	var main: Array[int] = []
+	var rest: Array = []
+	var big := 0
+	for kind in MIX:
+		var pool: Array = by_kind[kind]
+		pool.sort_custom(func(a, b): return score.call(a) > score.call(b))
+		var taken := 0
+		for k in pool:
+			var heavy: bool = kind == "monster" and int(catalog.cards[k].get("level", 0)) >= 7
+			if taken < int(MIX[kind]) and (not heavy or big < 2):
+				main.append(int(k))
+				taken += 1
+				big += 1 if heavy else 0
+			elif not heavy:
+				rest.append(k)
+	rest.sort_custom(func(a, b): return score.call(a) > score.call(b))
+	for k in rest:
+		if main.size() >= SIZE:
+			break
+		main.append(int(k))
+	return {"main": main, "extra": extra}
+
+
 ## The player's deck as passcodes: main and fusion (extra) separated.
 static func from_inventory(catalog: Node, bucket: Dictionary) -> Dictionary:
 	var main: Array[int] = []

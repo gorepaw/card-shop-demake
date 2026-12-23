@@ -82,13 +82,14 @@ Done:
 - Targets picked on the field: the choices blink, A picks, Start confirms.
 - Play in your own locals: at closing, three rounds against tonight's
   players (loyal regulars bring their decks); the record shows in the
-  night's summary and wins add reputation.
+  night's summary and wins add reputation. Sealed nights too: you open six
+  of the event's packs (the pulls are yours) and play a deck built from
+  them against decks from the same product.
 
 Next:
 - Signature decks for the story cast (needs the cast, see for-review)
 - Field terrains per field spell (15 extracted, mapping unknown); command
   icons and prompts from the dump (located, not yet extracted)
-- Sealed nights you can play in (build from the event's packs)
 
 ## M4: Shop meets duels
 - Tournament nights, customer challenges, trade-ins, a singles market

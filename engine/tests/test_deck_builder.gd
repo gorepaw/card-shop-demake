@@ -37,3 +37,18 @@ func run(t) -> void:
 	var a := DeckBuilder.for_regular(p, st, "rosa")
 	st.day = 47
 	t.check("and changes next month", DeckBuilder.for_regular(p, st, "rosa") != a)
+	# sealed: a deck from six opened packs uses only what was opened
+	var pool := []
+	for i in 6:
+		pool += p.open_booster("sets:LOB").map(func(x): return x["card"]["key"])
+	var sd := DeckBuilder.from_pool(p, pool, "2004-06-01")
+	var have := {}
+	for k in pool:
+		have[str(k)] = have.get(str(k), 0) + 1
+	var used := {}
+	for c in sd["main"] + sd["extra"]:
+		used[str(c)] = used.get(str(c), 0) + 1
+	t.check("sealed deck up to 40 cards", sd["main"].size() <= 40 and sd["main"].size() >= 20)
+	t.check("sealed deck only uses opened copies", used.keys().all(func(k): return used[k] <= int(have.get(k, 0))))
+	t.check("sealed deck has no ritual monsters", sd["main"].all(func(c):
+		return not "ritual" in p.cards[str(c)].get("monster_types", [])))

@@ -401,20 +401,55 @@ func _end_day() -> void:
 	phase = Phase.SUMMARY
 	_set_paused(true)
 	if _locals_offer():
-		_open_menu("locals_join", "LOCALS TONIGHT", PackedStringArray(["Play in it (3 rounds)", "Just host"]))
+		var sealed := str(Game.state.event_tonight.get("kind", "")) == "sealed"
+		_open_menu("locals_join", "SEALED NIGHT" if sealed else "LOCALS TONIGHT", PackedStringArray([
+			"Play in it (open %d of your packs)" % Events.SEALED_PACKS if sealed else "Play in it (3 rounds)",
+			"Just host"]))
 		return
 	_finish_day()
 
 
-## You can play in your own locals when your deck is legal.
+## You can play in your own locals with a legal deck, and in a sealed night
+## when there are packs left for you.
 func _locals_offer() -> bool:
-	return _auto_days == 0 and str(Game.state.event_tonight.get("kind", "")) == "locals" and _engine_ready() \
-		and _deck_status()["ok"]
+	if _auto_days > 0 or not _engine_ready():
+		return false
+	match str(Game.state.event_tonight.get("kind", "")):
+		"locals":
+			return _deck_status()["ok"]
+		"sealed":
+			var key := str(Game.state.event_tonight.get("product", ""))
+			return key != "" and Inventory.count(Game.state.inventory.sealed, key) >= Events.SEALED_PACKS
+	return false
+
+
+## Sealed: open your packs (the pulls are yours), build from them, and play
+## against decks built from the same product.
+func _join_sealed() -> void:
+	var key := str(Game.state.event_tonight.get("product", ""))
+	var uid: String = Inventory.split_sealed(key)[0]
+	var pulls := []
+	for i in Events.SEALED_PACKS:
+		pulls += Game.state.inventory.open_sealed(key, Packs, Game.rng)
+	var date := Game.state.date()
+	var mine := DeckBuilder.from_pool(Packs, pulls.map(func(p): return p["card"]["key"]), date)
+	var opps := []
+	for n in LOCALS_ROUNDS:
+		var pool := []
+		for i in Events.SEALED_PACKS:
+			pool += Packs.open_booster(uid).map(func(p): return p["card"]["key"])
+		var r := Game.rng.randf()
+		opps.append({"name": "Player %d" % (n + 1), "regular": "",
+			"tier": "competitive" if r < 0.3 else ("kid" if r < 0.5 else "casual"),
+			"deck": DeckBuilder.from_pool(Packs, pool, date)})
+	_locals = {"round": 0, "wins": 0, "losses": 0, "opps": opps, "mine": mine}
+	_view("YOUR SEALED POOL", pulls, _next_locals_round)
 
 
 ## Your run at tonight's locals: {round, wins, losses, opps: [{name, tier, deck, regular}]}.
 var _locals: Dictionary = {}
 const LOCALS_ROUNDS := 3
+const SEALED_MIN := 20                 # sealed decks may be smaller than 40
 const LOCALS_WIN_REP := 0.5
 
 
@@ -441,8 +476,10 @@ func _next_locals_round() -> void:
 	var opp: Dictionary = _locals["opps"][_locals["round"]]
 	_locals["round"] += 1
 	say("Locals round %d: vs %s" % [_locals["round"], opp["name"]])
-	if not _start_duel(DeckBuilder.from_inventory(Packs, Game.state.inventory.deck), opp["deck"],
-			{"name": opp["name"], "tier": opp["tier"], "regular": opp["regular"], "locals": true}):
+	var mine: Dictionary = _locals.get("mine", DeckBuilder.from_inventory(Packs, Game.state.inventory.deck))
+	if not _start_duel(mine, opp["deck"],
+			{"name": opp["name"], "tier": opp["tier"], "regular": opp["regular"], "locals": true,
+			"sealed": _locals.has("mine")}):
 		_finish_day()
 
 
@@ -1333,7 +1370,8 @@ var _opponent: Dictionary = {}
 func _start_duel(mine: Dictionary, rival_deck := {}, opponent := {}) -> bool:
 	var tier: String = opponent.get("tier", "casual")
 	var rival: Dictionary = rival_deck if not rival_deck.is_empty() else DeckBuilder.build(Packs, Game.state.date(), tier, Game.rng)
-	if mine["main"].size() < DeckRules.MAIN_MIN or rival["main"].size() < DeckRules.MAIN_MIN:
+	var least := SEALED_MIN if opponent.get("sealed", false) else DeckRules.MAIN_MIN
+	if mine["main"].size() < least or rival["main"].size() < least:
 		say("Not enough cards are out yet for a duel.")
 		return false
 	var s := DuelSession.new()
@@ -1500,7 +1538,10 @@ func _on_chosen(i: int) -> void:
 		"locals_join":
 			if i == 0:
 				menu.hide()
-				_join_locals()
+				if str(Game.state.event_tonight.get("kind", "")) == "sealed":
+					_join_sealed()
+				else:
+					_join_locals()
 			else:
 				_finish_day()
 		"talk":
