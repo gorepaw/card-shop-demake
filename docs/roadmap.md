@@ -79,14 +79,16 @@ Done:
 - Practice duels at the play table; challenge any customer by talking to
   them (once per person per day; regulars use their monthly deck, gain
   loyalty; a win is worth a little reputation).
+- Targets picked on the field: the choices blink, A picks, Start confirms.
+- Play in your own locals: at closing, three rounds against tonight's
+  players (loyal regulars bring their decks); the record shows in the
+  night's summary and wins add reputation.
 
 Next:
-- Pick attack targets and effect targets on the field with the cursor
-  instead of a menu
 - Signature decks for the story cast (needs the cast, see for-review)
 - Field terrains per field spell (15 extracted, mapping unknown); command
   icons and prompts from the dump (located, not yet extracted)
-- Duel events at the shop: locals played out instead of simulated
+- Sealed nights you can play in (build from the event's packs)
 
 ## M4: Shop meets duels
 - Tournament nights, customer challenges, trade-ins, a singles market

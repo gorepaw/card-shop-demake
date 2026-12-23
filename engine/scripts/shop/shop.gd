@@ -400,6 +400,55 @@ func _sync_world() -> void:
 func _end_day() -> void:
 	phase = Phase.SUMMARY
 	_set_paused(true)
+	if _locals_offer():
+		_open_menu("locals_join", "LOCALS TONIGHT", PackedStringArray(["Play in it (3 rounds)", "Just host"]))
+		return
+	_finish_day()
+
+
+## You can play in your own locals when your deck is legal.
+func _locals_offer() -> bool:
+	return _auto_days == 0 and str(Game.state.event_tonight.get("kind", "")) == "locals" and _engine_ready() \
+		and _deck_status()["ok"]
+
+
+## Your run at tonight's locals: {round, wins, losses, opps: [{name, tier, deck, regular}]}.
+var _locals: Dictionary = {}
+const LOCALS_ROUNDS := 3
+const LOCALS_WIN_REP := 0.5
+
+
+func _join_locals() -> void:
+	var opps := []
+	for id in Regulars.ids():
+		if Regulars.CAST[id]["tier"] in ["competitive", "kid"] and Regulars.is_loyal(Game.state, id):
+			opps.append({"name": Regulars.CAST[id]["name"], "tier": Regulars.CAST[id]["tier"], "regular": id,
+				"deck": DeckBuilder.for_regular(Packs, Game.state, id)})
+	RandomAgent._shuffle(opps, Game.rng)
+	while opps.size() < LOCALS_ROUNDS:
+		var r := Game.rng.randf()
+		var tier := "competitive" if r < 0.3 else ("kid" if r < 0.5 else "casual")
+		opps.append({"name": "Player %d" % (opps.size() + 1), "tier": tier, "regular": "",
+			"deck": DeckBuilder.build(Packs, Game.state.date(), tier, Game.rng)})
+	_locals = {"round": 0, "wins": 0, "losses": 0, "opps": opps.slice(0, LOCALS_ROUNDS)}
+	_next_locals_round()
+
+
+func _next_locals_round() -> void:
+	if int(_locals["round"]) >= LOCALS_ROUNDS:
+		_finish_day()
+		return
+	var opp: Dictionary = _locals["opps"][_locals["round"]]
+	_locals["round"] += 1
+	say("Locals round %d: vs %s" % [_locals["round"], opp["name"]])
+	if not _start_duel(DeckBuilder.from_inventory(Packs, Game.state.inventory.deck), opp["deck"],
+			{"name": opp["name"], "tier": opp["tier"], "regular": opp["regular"], "locals": true}):
+		_finish_day()
+
+
+func _finish_day() -> void:
+	menu.hide()
+	_mode = ""
 	var date: String = Game.state.date()
 	var touched := {}
 	for bucket in [Game.state.inventory.singles, Game.state.inventory.deck]:
@@ -412,6 +461,14 @@ func _end_day() -> void:
 		var ev := Events.run(Game.state, Packs, Game.state.event_tonight, Game.rng)
 		event_rep = ev["rep"]
 		event_line = _event_summary(ev)
+	if not _locals.is_empty():
+		var w := int(_locals["wins"])
+		var l := int(_locals["losses"])
+		event_rep += LOCALS_WIN_REP * w
+		Game.state.reputation = clampf(Game.state.reputation + LOCALS_WIN_REP * w, 0.0, 100.0)
+		event_line += "%sYou went %d-%d%s" % ["  " if event_line != "" else "", w, l,
+			" and took first!" if w == LOCALS_ROUNDS else ""]
+		_locals = {}
 	var national_line := ""
 	if Events.is_month_end(Game.state):
 		var picks := Events.nationals(Game.state, Packs, Game.rng)
@@ -454,7 +511,7 @@ func _end_day() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if not event.is_action_pressed("gba_a"):
+	if not event.is_action_pressed("gba_a") or _mode == "duel" or menu.visible:
 		return
 	if phase == Phase.SUMMARY:
 		get_viewport().set_input_as_handled()
@@ -1273,22 +1330,23 @@ var _opponent: Dictionary = {}
 
 ## A duel against `rival_deck` (default: a casual practice deck from cards
 ## released by today). `opponent` describes who is across the table.
-func _start_duel(mine: Dictionary, rival_deck := {}, opponent := {}) -> void:
+func _start_duel(mine: Dictionary, rival_deck := {}, opponent := {}) -> bool:
 	var tier: String = opponent.get("tier", "casual")
 	var rival: Dictionary = rival_deck if not rival_deck.is_empty() else DeckBuilder.build(Packs, Game.state.date(), tier, Game.rng)
 	if mine["main"].size() < DeckRules.MAIN_MIN or rival["main"].size() < DeckRules.MAIN_MIN:
 		say("Not enough cards are out yet for a duel.")
-		return
+		return false
 	var s := DuelSession.new()
 	s.names[1] = str(opponent.get("name", "RIVAL")).to_upper()
 	if not s.start(_engine_data(), Packs, [mine, rival], Game.rng.randi(), DuelSession.agent_for(tier)):
 		say("The rules engine isn't available in this build.")
-		return
+		return false
 	_opponent = opponent
 	menu.hide()
 	_mode = "duel"
 	_set_paused(true)
 	duel_screen.begin(s)
+	return true
 
 
 ## Challenge the customer you're talking to.
@@ -1309,6 +1367,13 @@ func _challenge(c: Customer) -> void:
 func _on_duel_finished(winner: int) -> void:
 	var opp := _opponent
 	_opponent = {}
+	if opp.get("locals", false):
+		_locals["wins" if winner == 0 else "losses"] += 1
+		if opp.get("regular", "") != "":
+			Regulars.adjust(Game.state, opp["regular"], DUEL_LOYALTY)
+		say("Round %d vs %s: %s" % [_locals["round"], opp["name"], ["win", "loss", "draw"][clampi(winner, 0, 2)]])
+		_next_locals_round()
+		return
 	var c = opp.get("customer")
 	if c == null:
 		say(["You won the practice duel.", "You lost the practice duel.", "The duel ended in a draw."][clampi(winner, 0, 2)])
@@ -1432,6 +1497,12 @@ func _on_chosen(i: int) -> void:
 					say("Moved to your deck pool.")
 					_menu_browse(true)
 				3: _menu_browse(true)
+		"locals_join":
+			if i == 0:
+				menu.hide()
+				_join_locals()
+			else:
+				_finish_day()
 		"talk":
 			var c := _talk_target
 			_talk_target = null
@@ -1499,6 +1570,7 @@ func _on_cancelled() -> void:
 		"order", "open", "growth", "events", "guide_sets", "preorder": _menu_terminal(true)
 		"guide": _menu_guide_sets(true)
 		"case", "buylist", "table", "talk": _close_menu()
+		"locals_join": _finish_day()
 		"deck", "deckadd": _menu_table(true)
 		"deckcard": _menu_deck(true)
 		"browse": _menu_case(true)
