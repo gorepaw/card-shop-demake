@@ -25,6 +25,8 @@ packs/*/
 # Card databases / scripts fetched or built locally
 *.cdb
 card-scripts/
+card-data/
+engine-data/
 
 # Godot
 engine/.godot/

@@ -40,6 +40,7 @@ for scope; update it when a decision changes.
 | Assets | Claude-made placeholder pixel art for now; audio to be decided |
 | Set data | Real set lists, dates and rarities are committed as a curated frozen snapshot (`packs/sets/`); the ROMs' simplified in-game rarities are not used for products |
 | Missing cards | Printings neither ROM contains (87 in the snapshot) are cut: they never appear in packs, the price guide or the market (decided 2026-12-23) |
+| Card scripts | Project Ignis CardScripts + engine data from BabelCDB: kept out of the repo, bundled in release builds for the card pool; Goat-format variants preferred where they exist (decided 2026-12-23) |
 
 ## Technical consequences
 

@@ -12,6 +12,11 @@ project in `engine/`; see README.md, docs/design.md (scope decisions: check befo
   (set codes/names, release dates, pack structure, printings as passcode + set
   number + rarity). It holds no card names, text or art. Regenerate it only with
   `tools/data/build_sets.py`, review the diff, and never fetch it at runtime.
+- Card scripts (Project Ignis CardScripts) and engine card data derived from
+  the community card database (BabelCDB) are fetched/built locally into the
+  gitignored `card-scripts/`, `card-data/`, `engine-data/`. They are never
+  committed, but release builds bundle the pool's scripts and engine data
+  (maintainer decision 2026-12-23). See tools/scripts/.
 - Keep third-party trademarks out of the project name, UI, branding, and
   screenshots. Factual references to supported dumps in importer docs are fine.
 - Original assets only in `engine/assets/`.
