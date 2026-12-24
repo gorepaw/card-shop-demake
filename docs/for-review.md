@@ -8,8 +8,6 @@ Nothing open right now.
 
 Maintainer answers from 2026-12-23. Kept here until each is built.
 
-- **Structure decks: fill copy counts** (passcode + count) as curated
-  overrides in `tools/data/`, regenerate the snapshot, review the diff.
 - **Platforms: web first** (Emscripten build of the duel engine), Android
   after.
 - **Audio: ROM audio plus a CC0 fallback.** The importer extracts the ROM's

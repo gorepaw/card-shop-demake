@@ -78,9 +78,12 @@ None of these are official. Treat them as tunable estimates.
 
 ## Known gaps
 
-- Structure decks: upstream has no copy counts, so `printings` lists distinct
-  cards only, fewer than 40 (`contents_complete: false`). Fill in by hand from
-  a real deck list.
+- Structure decks: the card database has no copy counts, so `copies`
+  (passcode -> count, for cards with more than one) comes from each deck's
+  [Yugipedia](https://yugipedia.com/) set card list (TCG-EN), matched by set
+  number; only numbers and quantities are read (cached in
+  `packs/local/.cache/yugipedia/`). A deck whose counts don't add up to 40
+  keeps `contents_complete: false`.
 - `num_of_cards` upstream counts regional variants and extra rarities, so it
   differs from the distinct card count for many sets. The script prints these.
 - Dark Beginning 2 has six holes in its numbering.

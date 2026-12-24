@@ -57,4 +57,3 @@ for scope; update it when a decision changes.
 
 ## Open questions
 
-- Structure deck contents need hand-filling (no copy counts in the source).

@@ -1,5 +1,6 @@
 extends RefCounted
-## Banlists come from the curated snapshot in packs/sets (no ROM needed).
+## The curated snapshot in packs/sets: banlists (no ROM needed) and
+## structure deck contents.
 
 
 func run(t) -> void:
@@ -10,3 +11,10 @@ func run(t) -> void:
 	t.check("only snapshot lists load", p.banlists.all(func(b): return str(b["id"]).begins_with("tcg-")))
 	t.check("lists grow stricter", Banlists.current(p, "2006-10-01")["limits"].size() > l["limits"].size())
 	t.check("some cards forbidden by 2005", Banlists.current(p, "2005-06-01")["limits"].values().has(0))
+	# structure decks open as their real 40-card lists (copy counts from the snapshot)
+	if t.needs_local():
+		for uid in ["sets:SD1", "sets:SD5"]:
+			if p.boosters.has(uid):
+				var deck: Array = p.open_booster(uid)
+				var n := deck.size() + int(p.boosters[uid].get("missing_cards", 0))
+				t.check("%s opens 40 cards (%d)" % [uid, deck.size()], n >= 40 and deck.size() <= 40)

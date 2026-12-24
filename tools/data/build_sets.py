@@ -14,6 +14,7 @@ from __future__ import annotations
 import argparse
 import json
 import re
+import urllib.parse
 import urllib.request
 from collections import Counter
 from pathlib import Path
@@ -89,6 +90,33 @@ def fetch(endpoint: str, refresh: bool):
         json.loads(data)  # never cache a broken response
         path.write_bytes(data)
     return json.loads(path.read_text(encoding="utf-8"))
+
+
+YUGIPEDIA = "https://yugipedia.com/api.php?action=query&prop=revisions&rvprop=content&rvslots=main&format=json&titles="
+
+
+def deck_copies(name: str, refresh: bool) -> dict[str, int]:
+    """Copy counts by set number for a fixed deck, from its Yugipedia set card
+    list (TCG-EN). Only numbers and quantities are read."""
+    page = "Set_Card_Lists:" + name.replace(" ", "_") + "_(TCG-EN)"
+    path = CACHE / "yugipedia" / (re.sub(r"[^A-Za-z0-9]+", "_", name) + ".json")
+    if refresh or not path.exists():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        req = urllib.request.Request(YUGIPEDIA + urllib.parse.quote(page), headers={"User-Agent": USER_AGENT})
+        with urllib.request.urlopen(req, timeout=120) as res:
+            data = res.read()
+        json.loads(data)
+        path.write_bytes(data)
+    pages = json.loads(path.read_text(encoding="utf-8"))["query"]["pages"]
+    text = next(iter(pages.values()))["revisions"][0]["slots"]["main"]["*"]
+    default = int((re.search(r"\|qty=(\d+)", text) or [None, 1])[1])
+    out = {}
+    for line in text.splitlines():
+        m = re.match(r"^([A-Z0-9]+-[A-Z]*\d+);", line)
+        if m:
+            fields = [f.strip() for f in line.split("//")[0].split(";")]
+            out[m[1]] = int(fields[4]) if len(fields) > 4 and fields[4].isdigit() else default
+    return out
 
 
 def printed_passcode(card: dict) -> int:
@@ -190,9 +218,15 @@ def build(refresh: bool) -> tuple[list[dict], dict, set]:
         if template in ("starter", "structure"):
             size = 50 if template == "starter" else 40
             b.update(cards_per_pack=size, fixed=True)
-            # The source has no copy counts, so duplicates in a deck are unknown.
             if len(codes) != size:
-                b["contents_complete"] = False
+                # The card database has no copy counts: take them from the
+                # deck's set list, by set number.
+                by_number = deck_copies(name, refresh)
+                copies = {p[0]: by_number.get(p[2], 1) for p in printings if by_number.get(p[2], 1) > 1}
+                if sum(copies.get(c, 1) for c in codes) == size:
+                    b["copies"] = dict(sorted(copies.items()))
+                else:
+                    b["contents_complete"] = False
         else:
             pack_slots = slots(template, info["tcg_date"], printings)
             b.update(cards_per_pack=sum(s["count"] for s in pack_slots), slots=pack_slots)

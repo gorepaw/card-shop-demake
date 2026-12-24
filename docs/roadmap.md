@@ -135,4 +135,6 @@ Done so far:
   2003-01 to 2006-09 in packs/sets/banlists.json (passcode + limit +
   date, built by tools/data/build_banlists.py). Dump lists are ignored, and
   banlists now work without a ROM.
+- Structure decks open as their real 40-card lists: copy counts per set
+  number from the decks' public set lists, in the snapshot as `copies`.
 - Export pipeline: bundle packs/default next to the executable

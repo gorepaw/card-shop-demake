@@ -182,7 +182,9 @@ func _load_boosters(meta: Dictionary) -> void:
 				keys.append(key)
 				rarities[key] = rarity
 			var number: String = str(e[2]) if e.size() > 2 else ""
-			plist.append({"card": key, "rarity": rarity, "number": number})
+			# fixed decks: copies of this card in the deck (structure decks run playsets)
+			var count := int(b.get("copies", {}).get(str(e[0]), 1))
+			plist.append({"card": key, "rarity": rarity, "number": number, "count": count})
 			printings[pkey] = {"set": uid, "card": key, "rarity": rarity, "number": number}
 		b["uid"] = uid
 		b["pack"] = pid
@@ -228,7 +230,8 @@ func open_booster(booster_uid: String) -> Array[Dictionary]:
 	var pulls: Array[Dictionary] = []
 	if b.get("fixed", false):
 		for p in b["printing_list"]:
-			pulls.append({"card": cards[p["card"]], "rarity": p["rarity"], "set": booster_uid, "number": p["number"]})
+			for i in int(p.get("count", 1)):
+				pulls.append({"card": cards[p["card"]], "rarity": p["rarity"], "set": booster_uid, "number": p["number"]})
 		return pulls
 	var pool := _booster_pool(b)
 	for slot in b.get("slots", []):
