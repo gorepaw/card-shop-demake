@@ -24,7 +24,7 @@ var staff_days := {}                       # role -> days worked (skill)
 var upgrades: Array[String] = []           # bought renovations (Growth.UPGRADES ids)
 var event_tonight := {}                    # {"kind": "locals"|"sealed"|"sanctioned", "fee", "product"} or {}
 var event_fee := 500                       # last locals entry fee, remembered
-var regulars := {}                         # regular id -> {"loyalty", "visits", "wish"}
+var regulars := {}                         # regular id -> record (see Regulars)
 var preorders := {}                        # product uid -> boxes paid for, delivered on release
 var meta := {"local": "", "national": "", "sanctioned_month": ""}   # winning archetypes; month of the last sanctioned event
 var today := {}
@@ -183,6 +183,9 @@ func close_day() -> Dictionary:
 	var delta: float = 0.6 * happy - 1.5 * float(today["left_empty"]) - 1.0 * float(today["left_pricey"]) \
 		- 2.0 * float(today["left_waiting"])
 	reputation = clampf(reputation + delta, 0.0, 100.0)
+	var drift := RandomNumberGenerator.new()
+	drift.seed = hash("regulars|%d" % day)
+	Regulars.daily(self, drift)
 	today["date"] = date()
 	today["rep_delta"] = delta
 	today["cash_end"] = cash
@@ -235,8 +238,13 @@ static func from_dict(d: Dictionary) -> ShopState:
 		"sanctioned_month": str(m.get("sanctioned_month", ""))}
 	var regs: Dictionary = d.get("regulars", {})
 	for id in regs:
-		s.regulars[id] = {"loyalty": float(regs[id].get("loyalty", 30.0)), "visits": int(regs[id].get("visits", 0)),
-			"wish": str(regs[id].get("wish", ""))}
+		var r: Dictionary = regs[id].duplicate()
+		r["loyalty"] = float(r.get("loyalty", 30.0))
+		r["visits"] = int(r.get("visits", 0))
+		r["wish"] = str(r.get("wish", ""))
+		if r.has("variant"):
+			r["variant"] = int(r["variant"])
+		s.regulars[id] = r
 	for i in saved.size():
 		s.shelves[i] = {
 			"product": str(saved[i].get("product", "")),

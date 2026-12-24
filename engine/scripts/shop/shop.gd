@@ -289,7 +289,7 @@ func _update_hint(delta: float) -> void:
 	if who != null:
 		var id: String = who.plan.get("regular", "")
 		hint.text = "Customer  (Z: talk)" if id == "" else "%s, a regular (loyalty %d)  Z: talk" % [
-			Regulars.CAST[id]["name"], int(Regulars.record(Game.state, id)["loyalty"])]
+			Regulars.name(Game.state, id), int(Regulars.record(Game.state, id)["loyalty"])]
 	elif not st.is_empty():
 		hint.text = _describe(st)
 	elif minute < OPEN_MIN:
@@ -480,9 +480,9 @@ func _join_locals() -> void:
 	var kind := str(Game.state.event_tonight.get("kind", "locals"))
 	var rounds := _rounds_for(kind)
 	var opps := []
-	for id in Regulars.ids():
-		if Regulars.CAST[id]["tier"] in ["competitive", "kid"] and Regulars.is_loyal(Game.state, id):
-			opps.append({"name": Regulars.CAST[id]["name"], "tier": Regulars.CAST[id]["tier"], "regular": id,
+	for id in Regulars.ids(Game.state):
+		if Regulars.tier(Game.state, id) in ["competitive", "kid"] and Regulars.is_loyal(Game.state, id):
+			opps.append({"name": Regulars.name(Game.state, id), "tier": Regulars.tier(Game.state, id), "regular": id,
 				"archetype": Regulars.archetype(Packs, Game.state, id),
 				"deck": DeckBuilder.for_regular(Packs, Game.state, id)})
 	RandomAgent._shuffle(opps, Game.rng)
@@ -559,6 +559,12 @@ func _finish_day() -> void:
 	var regs: Array = s.get("regulars", [])
 	if not regs.is_empty():
 		lines.append("Regulars in: " + ", ".join(PackedStringArray(regs)))
+	var fresh: Array = s.get("regulars_new", [])
+	var gone: Array = s.get("regulars_left", [])
+	if not fresh.is_empty():
+		lines.append("New regular: " + ", ".join(PackedStringArray(fresh)))
+	if not gone.is_empty():
+		lines.append("Stopped coming: " + ", ".join(PackedStringArray(gone)))
 	for extra in [event_line, national_line]:
 		if extra != "":
 			lines.append(extra)
@@ -596,7 +602,7 @@ func _unhandled_input(event: InputEvent) -> void:
 # ------------------------------------------------------------------ customers
 
 func _spawn_customer(regular := "") -> void:
-	var c := Customer.new(Game.rng, Regulars.CAST[regular]["variant"] if regular != "" else -1)
+	var c := Customer.new(Game.rng, int(Regulars.record(Game.state, regular)["variant"]) if regular != "" else -1)
 	c.position = ShopLayout.DOOR_OUT
 	layout["sorted"].add_child(c)
 	customers.append(c)
@@ -606,8 +612,8 @@ func _spawn_customer(regular := "") -> void:
 	if regular != "":
 		kind = Regulars.kind_for(Game.state, regular)
 		Regulars.record(Game.state, regular)["visits"] += 1
-		Game.state.today["regulars"].append(Regulars.CAST[regular]["name"])
-		c.say(Regulars.CAST[regular]["name"], 2.0)
+		Game.state.today["regulars"].append(Regulars.name(Game.state, regular))
+		c.say(Regulars.name(Game.state, regular), 2.0)
 	c.plan = {"kind": kind, "regular": regular}
 	match kind:
 		"singles":
@@ -743,7 +749,7 @@ func _serve(by_clerk := false) -> void:
 		Regulars.adjust(Game.state, regular, 2.0)
 		if plan.get("wish", false):
 			Regulars.wish_granted(Game.state, regular)
-			say("%s: \"%s\"" % [Regulars.CAST[regular]["name"], Regulars.line(regular, "happy", Game.rng)])
+			say("%s: \"%s\"" % [Regulars.name(Game.state, regular), Regulars.line(Game.state, regular, "happy", Game.rng)])
 	if plan["kind"] == "singles":
 		Game.state.record_single_sale(plan["price"])
 		_float_text("+" + GameDate.money(plan["price"]), Vector2(318, 112))
@@ -835,7 +841,7 @@ func _talk(c: Customer) -> void:
 	var id: String = c.plan.get("regular", "")
 	if _can_challenge(c):
 		_talk_target = c
-		var who := "%s (regular)" % Regulars.CAST[id]["name"] if id != "" else "CUSTOMER"
+		var who := "%s (regular)" % Regulars.name(Game.state, id) if id != "" else "CUSTOMER"
 		_open_menu("talk", who, PackedStringArray(["Chat", "Challenge to a duel", "Never mind"]))
 		return
 	_chat(c)
@@ -862,7 +868,7 @@ func _chat(c: Customer) -> void:
 		else:
 			c.say(CROWD_LINES[Game.rng.randi_range(0, CROWD_LINES.size() - 1)], 2.0)
 		return
-	var name: String = Regulars.CAST[id]["name"]
+	var name: String = Regulars.name(Game.state, id)
 	var want := Regulars.wish(Game.state, Packs, id, Game.rng)
 	c.say("hi!", 1.2)
 	if want != "":
@@ -872,7 +878,7 @@ func _chat(c: Customer) -> void:
 		if arch != "" and Game.rng.randf() < 0.4:
 			say("%s: \"I'm running a %s deck these days.\"" % [name, Archetypes.label(arch)])
 		else:
-			say("%s: \"%s\"" % [name, Regulars.line(id, "greet", Game.rng)])
+			say("%s: \"%s\"" % [name, Regulars.line(Game.state, id, "greet", Game.rng)])
 
 
 func _on_interact(point: Vector2) -> void:
@@ -1516,8 +1522,8 @@ func _challenge(c: Customer) -> void:
 	var opponent := {"customer": c, "regular": id}
 	var deck := {}
 	if id != "":
-		opponent["name"] = Regulars.CAST[id]["name"]
-		opponent["tier"] = Regulars.CAST[id]["tier"]
+		opponent["name"] = Regulars.name(Game.state, id)
+		opponent["tier"] = Regulars.tier(Game.state, id)
 		opponent["archetype"] = Regulars.archetype(Packs, Game.state, id)
 		deck = DeckBuilder.for_regular(Packs, Game.state, id)
 	else:
@@ -1586,7 +1592,7 @@ func _on_duel_finished(winner: int) -> void:
 	if id != "":
 		Game.state.today["dueled"] = Game.state.today.get("dueled", []) + [id]
 		Regulars.adjust(Game.state, id, DUEL_LOYALTY)
-		say("%s: \"%s\"" % [opp["name"], Regulars.line(id, "happy" if winner == 1 else "unhappy", Game.rng)
+		say("%s: \"%s\"" % [opp["name"], Regulars.line(Game.state, id, "happy" if winner == 1 else "unhappy", Game.rng)
 			if winner != 0 else "Good game! You got me."])
 	else:
 		say("Customer: \"%s\"" % ["Good game!", "Ha, I won!", "A draw?"][clampi(winner, 0, 2)])

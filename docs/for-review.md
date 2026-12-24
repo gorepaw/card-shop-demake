@@ -8,10 +8,6 @@ Nothing open right now.
 
 Maintainer answers from 2026-12-23. Kept here until each is built.
 
-- **Regulars: procedural per save.** Each new game generates its regulars
-  (original names, look, tier, favourite archetypes); more appear as
-  reputation grows, some drift away when loyalty drops. Replaces the six
-  placeholders.
 - **Banlists: curated snapshot.** Commit the real TCG lists (passcode + limit
   + effective date) as a frozen snapshot built once from public records, like
   `packs/sets/`, and stop reading lists from the dump.

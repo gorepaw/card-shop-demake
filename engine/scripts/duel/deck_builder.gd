@@ -108,7 +108,7 @@ static func _pick(pool: Array, weights: Array, rng: RandomNumberGenerator) -> St
 static func for_regular(catalog: Node, state: ShopState, id: String) -> Dictionary:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash("%s|%s" % [id, state.date().substr(0, 7)])
-	return build(catalog, state.date(), Regulars.CAST[id]["tier"], rng, Regulars.archetype(catalog, state, id))
+	return build(catalog, state.date(), Regulars.tier(state, id), rng, Regulars.archetype(catalog, state, id))
 
 
 ## A sealed deck from a pool of card keys (what someone opened): the

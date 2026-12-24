@@ -64,6 +64,8 @@ func new_game(pacing := "month_per_week", difficulty := "cozy") -> void:
 	state = ShopState.new()
 	state.pacing = pacing
 	state.difficulty = difficulty
+	for i in Regulars.START_COUNT:
+		Regulars.add_new(state, rng)
 	# A starter box of the newest available product so day 1 is playable.
 	var uid := starter_product()
 	if uid != "":

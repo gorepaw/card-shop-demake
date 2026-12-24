@@ -51,7 +51,7 @@ fast forward, hold A while changing prices for bigger steps. Gamepads work too.
 - Simulated market: prices by rarity, playability, dated banlists, edition,
   condition, hype and print status, moved by monthly national results.
 - Staff (clerk, stocker) and renovations.
-- Regulars with loyalty, wishlists and decks built around mechanical
+- Regulars generated per save, with loyalty, wishlists and decks built around mechanical
   archetypes (monster type, attribute, effect style) that open up as sets
   release.
 - Deck building from the shop's own cards, legal by the banlist of the day.

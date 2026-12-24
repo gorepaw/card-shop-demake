@@ -174,8 +174,8 @@ static func run(state: ShopState, catalog: Node, event: Dictionary, rng: RandomN
 		res["prizes"] = given
 		res["short_prizes"] = prizes - given
 		res["rep"] = minf(float(rules["rep_per"]) * players, float(rules["rep_cap"])) - float(rules["short"]) * res["short_prizes"]
-		for id in Regulars.ids():
-			if Regulars.CAST[id]["tier"] in ["competitive", "kid"]:
+		for id in Regulars.ids(state):
+			if Regulars.tier(state, id) in ["competitive", "kid"]:
 				Regulars.adjust(state, id, float(rules["loyalty"]))
 		res["meta"] = "" if event.get("player_first", false) else locals_winner(state, catalog, players, rng,
 			SHARP_FIELD if kind == "sanctioned" else 0.3)
@@ -200,9 +200,9 @@ static func run(state: ShopState, catalog: Node, event: Dictionary, rng: RandomN
 static func locals_winner(state: ShopState, catalog: Node, players: int, rng: RandomNumberGenerator, sharp := 0.3) -> String:
 	var date := state.date()
 	var field := []
-	for id in Regulars.ids():
-		if field.size() < players and Regulars.CAST[id]["tier"] != "collector" and Regulars.is_loyal(state, id):
-			field.append({"archetype": Regulars.archetype(catalog, state, id), "tier": Regulars.CAST[id]["tier"]})
+	for id in Regulars.ids(state):
+		if field.size() < players and Regulars.tier(state, id) != "collector" and Regulars.is_loyal(state, id):
+			field.append({"archetype": Regulars.archetype(catalog, state, id), "tier": Regulars.tier(state, id)})
 	while field.size() < players:
 		field.append({"archetype": Archetypes.crowd(catalog, date, str(state.meta["local"]), rng),
 			"tier": crowd_tier(rng.randf(), sharp)})

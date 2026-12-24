@@ -25,11 +25,13 @@ func run(t) -> void:
 			t.check("%s %s: leans on the archetype (%d fit)" % [id, tier, fit], fit >= 12)
 	var st := ShopState.new()
 	st.day = 300
-	for rid in Regulars.ids():
+	for rid in Regulars.ids(st):
 		var arch := Regulars.archetype(p, st, rid)
-		t.check("%s plays a favourite (%s)" % [rid, arch], arch in Regulars.CAST[rid]["decks"])
-	var w := Regulars.wish(st, p, "theo", t.rng)
-	t.check("competitive wish fits their deck", w != "" and Archetypes.fits(Regulars.archetype(p, st, "theo"), p.cards[w]))
+		t.check("%s plays a favourite (%s)" % [rid, arch], arch in Regulars.record(st, rid)["decks"])
+	var comp: String = Regulars.ids(st)[0]
+	st.regulars[comp]["tier"] = "competitive"
+	var w := Regulars.wish(st, p, comp, t.rng)
+	t.check("competitive wish fits their deck", w != "" and Archetypes.fits(Regulars.archetype(p, st, comp), p.cards[w]))
 	# tournaments: strong archetypes win more, locals set the local meta
 	var date := "2004-06-01"
 	var counts := {}

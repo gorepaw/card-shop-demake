@@ -127,4 +127,8 @@ Done so far:
 - Ante for customer duels: before the duel you see a random card from
   each deck (and can look at them or back out); the winner takes both.
   Losing takes yours out of your deck; winning puts theirs in the case.
+- Procedural regulars: each save generates its own (original names, look,
+  tier, three favourite archetypes), starting with four. Reputation makes
+  room for up to ten, and ones whose loyalty bottoms out stop coming; the
+  day summary says who's new and who left. Old saves get a fresh set.
 - Export pipeline: bundle packs/default next to the executable
