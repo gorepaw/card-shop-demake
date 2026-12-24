@@ -147,7 +147,8 @@ Done so far:
   immersive. Touchscreens get on-screen GBA buttons (d-pad, A/B, L/R,
   Start/Select; multi-touch, slide between directions) and hints name
   them instead of keys. Verified on an emulator: `--engine-check` plays
-  its duel; debug builds take dev flags from user://dev_args.txt.
+  its duel, and "Import game data" opens the system file picker and
+  imports a dump; debug builds take dev flags from user://dev_args.txt.
 - Audio: an original chiptune set from tools/art/gen_audio.py (shop and
   duel loops, win/lose/day-end jingles, menu, register, door, pack, card
   and duel effects; 8-bit 22 kHz WAVs with loop points). The `Audio`
