@@ -7,6 +7,10 @@ const DEV_SAVE_PATH := "user://dev_save.json"   # any dev arg: never touch the r
 var save_path := SAVE_PATH
 var state: ShopState
 var rng := RandomNumberGenerator.new()
+const TOUCH_MODES := ["auto", "on", "off"]
+var fullscreen := false
+var touch_mode := "auto"
+var _touch_pad: TouchPad
 var touch := false                  # on-screen buttons are up (keys() names them)
 
 
@@ -41,7 +45,9 @@ func _ready() -> void:
 		print("Engine check: %s, %d turns, winner %d%s" % ["ok" if r["ok"] else "FAILED", r["turns"], r["winner"],
 			"" if r["error"] == "" else " (%s)" % r["error"]])
 	_setup_input()
-	_add_touch_pad()
+	_load_settings()
+	_apply_fullscreen()
+	_apply_touch()
 	if has_user_flag("--mute") or user_value("--auto-days=", "0") != "0":
 		Audio.muted = true
 	if not user_args().is_empty():
@@ -63,7 +69,7 @@ func _ready() -> void:
 ##   --screenshot=<png path>  --screenshot-delay=<seconds>  --new-game  --day=<n>
 ##   (shop.gd: --stock-shelves --skip-to-open --terminal --open-pack --fill-case
 ##    --case --buylist --deck --deck-add --renovate --growth --speed=<x>
-##    --rep=<0..100> --locals --events --trade (needs --fill-case) --sound
+##    --rep=<0..100> --locals --events --trade (needs --fill-case) --options
 ##    --field (board preview) --duel (practice duel; needs --day past the
 ##    first set, uses a generated deck if yours is not legal)
 ##    --auto-days=<n>: play n days unattended, print each summary, quit)
@@ -152,19 +158,65 @@ func delete_save() -> void:
 
 ## GBA button map. Keyboard: arrows, Z=A, X=B, Enter=Start, Backspace=Select,
 ## A/S = L/R. Gamepads map to the matching face buttons.
-## On-screen buttons when there's a touchscreen; --touch forces them (and
-## lets the mouse act as a finger) for testing on desktop.
-func _add_touch_pad() -> void:
-	var forced := has_user_flag("--touch")
-	if not forced and not DisplayServer.is_touchscreen_available():
+# ------------------------------------------------------------------ settings
+# Player options in user://settings.cfg (Audio keeps its volumes there too).
+
+func _load_settings() -> void:
+	var cfg := ConfigFile.new()
+	if cfg.load(Audio.settings_path()) == OK:
+		fullscreen = bool(cfg.get_value("display", "fullscreen", false))
+		touch_mode = str(cfg.get_value("input", "touch", "auto"))
+	if not TOUCH_MODES.has(touch_mode):
+		touch_mode = "auto"
+
+
+func _save_setting(section: String, key: String, value: Variant) -> void:
+	var cfg := ConfigFile.new()
+	cfg.load(Audio.settings_path())
+	cfg.set_value(section, key, value)
+	cfg.save(Audio.settings_path())
+
+
+## Fullscreen is a desktop option; dev runs (flags after --) stay windowed.
+func can_fullscreen() -> bool:
+	return OS.has_feature("pc") and DisplayServer.get_name() != "headless"
+
+
+func set_fullscreen(on: bool) -> void:
+	fullscreen = on
+	_save_setting("display", "fullscreen", on)
+	_apply_fullscreen()
+
+
+func _apply_fullscreen() -> void:
+	if not can_fullscreen() or not user_args().is_empty():
 		return
-	touch = true
-	if forced:
-		Input.emulate_touch_from_mouse = true
-	var layer := CanvasLayer.new()
-	layer.layer = 100
-	add_child(layer)
-	layer.add_child(TouchPad.new())
+	DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN if fullscreen else DisplayServer.WINDOW_MODE_WINDOWED)
+
+
+func set_touch_mode(mode: String) -> void:
+	touch_mode = mode if TOUCH_MODES.has(mode) else "auto"
+	_save_setting("input", "touch", touch_mode)
+	_apply_touch()
+
+
+## On-screen buttons: "auto" shows them on a touchscreen, "on" always (the
+## mouse then acts as a finger), "off" never. --touch forces them on.
+func _apply_touch() -> void:
+	var want := has_user_flag("--touch") or touch_mode == "on" \
+		or (touch_mode == "auto" and DisplayServer.is_touchscreen_available())
+	if want and _touch_pad == null:
+		var layer := CanvasLayer.new()
+		layer.layer = 100
+		add_child(layer)
+		_touch_pad = TouchPad.new()
+		layer.add_child(_touch_pad)
+	if _touch_pad != null:
+		if not want:
+			_touch_pad.release_all()
+		_touch_pad.visible = want
+	touch = want
+	Input.emulate_touch_from_mouse = want and not DisplayServer.is_touchscreen_available()
 
 
 ## Hint text names keyboard keys; with the touch pad, name its buttons.

@@ -4,10 +4,12 @@ extends Node
 ## chiptune set in res://assets/audio/ (tools/art/gen_audio.py):
 ##   <packs>/local/audio/  (the importer's output, or files you drop there)
 ##   user://packs/audio/   (the same, for builds without a packs folder)
-## Override files can be .ogg or .wav. Volumes live in user://settings.cfg.
+## Override files can be .ogg or .wav. Volumes live in user://settings.cfg
+## (user://dev_settings.cfg in dev runs, like the dev save).
 
 const BUILTIN := "res://assets/audio"
 const SETTINGS := "user://settings.cfg"
+const DEV_SETTINGS := "user://dev_settings.cfg"
 const VOICES := 6           # simultaneous effects
 const STEPS := 10           # volume steps shown in the menu
 
@@ -49,11 +51,16 @@ func _init() -> void:
 
 func _ready() -> void:
 	var cfg := ConfigFile.new()
-	if cfg.load(SETTINGS) == OK:
+	if cfg.load(settings_path()) == OK:
 		music_volume = int(cfg.get_value("audio", "music", music_volume))
 		sfx_volume = int(cfg.get_value("audio", "sfx", sfx_volume))
 	_loading = false
 	_music.volume_db = _db(music_volume)
+
+
+## The options file; dev runs (flags after --) keep their own.
+static func settings_path() -> String:
+	return DEV_SETTINGS if not OS.get_cmdline_user_args().is_empty() else SETTINGS
 
 
 ## Plays a sound effect once.
@@ -177,7 +184,7 @@ func _save() -> void:
 	if _loading:
 		return
 	var cfg := ConfigFile.new()
-	cfg.load(SETTINGS)
+	cfg.load(settings_path())
 	cfg.set_value("audio", "music", music_volume)
 	cfg.set_value("audio", "sfx", sfx_volume)
-	cfg.save(SETTINGS)
+	cfg.save(settings_path())

@@ -153,8 +153,11 @@ Done so far:
   duel loops, win/lose/day-end jingles, menu, register, door, pack, card
   and duel effects; 8-bit 22 kHz WAVs with loop points). The `Audio`
   autoload plays it; same-named files in packs/local/audio/ override it.
-  Music and effect volumes in a Sound menu (title and terminal), saved to
-  user://settings.cfg. `--mute` silences dev runs; `--auto-days` mutes.
+  `--mute` silences dev runs; `--auto-days` mutes.
+- Options menu (title and terminal): music and effect volumes,
+  fullscreen (desktop), touch buttons auto/on/off. Saved to
+  user://settings.cfg; dev runs use user://dev_settings.cfg and stay
+  windowed.
 - Export pipeline: bundle packs/default next to the executable
 
 ## Later

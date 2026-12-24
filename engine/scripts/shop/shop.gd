@@ -19,7 +19,7 @@ const CASE_FRONT := Vector2(240, 158)
 const TERMINAL_ITEMS := [
 	["Order stock", "order"], ["Open a pack", "open"], ["Backroom", "backroom"],
 	["Staff & renovation", "growth"], ["Events", "events"], ["Price guide", "guide"],
-	["Pre-orders", "soon"], ["Sound", "sound"], ["Save game", "save"], ["Log off", "off"],
+	["Pre-orders", "soon"], ["Options", "options"], ["Save game", "save"], ["Log off", "off"],
 ]
 const RARITY_ABBR := {
 	"common": "C", "short_print": "SP", "super_short_print": "SSP", "rare": "R", "super": "SR",
@@ -84,6 +84,7 @@ var _dev_speed := 1.0               # --speed=<x>
 var _guide_uid := ""                # set shown in the price guide
 var _title_ids: Array = []          # action id per title menu row
 var _guide_rows: Array = []         # [price, printing] behind the price guide list
+var _options_ids: Array[String] = []  # rows of the options menu
 var _web_pick_cb: JavaScriptObject   # keeps the web picker's callback alive
 var _auto_days := 0                 # --auto-days=<n>
 
@@ -203,8 +204,8 @@ func _dev_flags() -> void:
 			_open_pack(keys[0])
 	elif Game.has_user_flag("--terminal"):
 		_menu_order()
-	elif Game.has_user_flag("--sound"):
-		_menu_sound()
+	elif Game.has_user_flag("--options"):
+		_menu_options()
 
 
 # ------------------------------------------------------------------ UI
@@ -975,8 +976,8 @@ func _show_title() -> void:
 	phase = Phase.TITLE
 	_set_paused(true)
 	Audio.music("music_shop")
-	_title_ids = ["new", "import", "sound"]
-	var items := PackedStringArray(["New shop", "Import game data (%d cards)" % _card_data_count(), "Sound"])
+	_title_ids = ["new", "import", "options"]
+	var items := PackedStringArray(["New shop", "Import game data (%d cards)" % _card_data_count(), "Options"])
 	if FileAccess.file_exists(Game.save_path):
 		_title_ids.insert(0, "continue")
 		items.insert(0, "Continue")
@@ -1080,14 +1081,39 @@ func _menu_terminal(keep := false) -> void:
 		PackedStringArray(TERMINAL_ITEMS.map(func(t): return t[0])), keep)
 
 
-## Music and effect volumes (Left/Right), from the title or the terminal.
-func _menu_sound(keep := false) -> void:
+## Volumes, fullscreen (desktop) and the touch buttons, from the title or
+## the terminal. Left/Right changes a row; A toggles the switches.
+func _menu_options(keep := false) -> void:
 	var bar := func(v: int) -> String: return "%-10s %3d%%" % ["|".repeat(v), v * 100 / Audio.STEPS]
-	_open_menu("sound", "SOUND  (LEFT/RIGHT)", PackedStringArray([
-		"Music   " + bar.call(Audio.music_volume), "Effects " + bar.call(Audio.sfx_volume), "Done"]), keep)
+	_options_ids = ["music", "sfx"]
+	var items := PackedStringArray(["Music   " + bar.call(Audio.music_volume), "Effects " + bar.call(Audio.sfx_volume)])
+	if Game.can_fullscreen():
+		_options_ids.append("screen")
+		items.append("Screen  " + ("Fullscreen" if Game.fullscreen else "Window"))
+	_options_ids.append("touch")
+	items.append("Touch buttons  " + {"auto": "Auto", "on": "On", "off": "Off"}[Game.touch_mode])
+	_options_ids.append("done")
+	items.append("Done")
+	_open_menu("options", "OPTIONS  (LEFT/RIGHT)", items, keep)
 
 
-func _close_sound() -> void:
+func _change_option(i: int, delta: int) -> void:
+	match _options_ids[i]:
+		"music": Audio.music_volume += delta
+		"sfx":
+			Audio.sfx_volume += delta
+			Audio.play("sfx_cursor")
+		"screen": Game.set_fullscreen(not Game.fullscreen)
+		"touch":
+			var modes := Game.TOUCH_MODES
+			Game.set_touch_mode(modes[wrapi(modes.find(Game.touch_mode) + delta, 0, modes.size())])
+		"done":
+			_close_options()
+			return
+	_menu_options(true)
+
+
+func _close_options() -> void:
 	if Game.state == null or phase == Phase.TITLE:
 		_show_title()
 	else:
@@ -1718,11 +1744,11 @@ func _on_chosen(i: int) -> void:
 					_open_menu("pacing", "HOW SHOULD TIME PASS?", PackedStringArray(PACING_ITEMS))
 				"import":
 					_open_import_dialog()
-				"sound":
-					_menu_sound()
-		"sound":
-			if i == 2:
-				_close_sound()
+				"options":
+					_menu_options()
+		"options":
+			if _options_ids[i] in ["screen", "touch", "done"]:
+				_change_option(i, 1)
 		"pacing":
 			_ctx = i
 			_open_menu("difficulty", "DIFFICULTY",
@@ -1757,7 +1783,7 @@ func _on_chosen(i: int) -> void:
 				"events": _menu_events()
 				"guide": _menu_guide_sets()
 				"soon": _menu_preorders()
-				"sound": _menu_sound()
+				"options": _menu_options()
 				"save": say("Saved." if Game.save_game() else "Save failed!")
 				"off": _close_menu()
 		"order":
@@ -1878,19 +1904,15 @@ func _on_cancelled() -> void:
 		"deckcard": _menu_deck(true)
 		"browse": _menu_case(true)
 		"single": _menu_browse(true)
-		"sound": _close_sound()
+		"options": _close_options()
 		"pacing": _show_title()
 		"difficulty": _open_menu("pacing", "HOW SHOULD TIME PASS?", PackedStringArray(PACING_ITEMS))
 
 
 func _on_adjusted(i: int, delta: int) -> void:
-	if _mode == "sound" and i < 2:
-		if i == 0:
-			Audio.music_volume += delta
-		else:
-			Audio.sfx_volume += delta
-			Audio.play("sfx_cursor")
-		_menu_sound(true)
+	if _mode == "options":
+		if _options_ids[i] != "done":
+			_change_option(i, delta)
 		return
 	if _mode == "events" and i == 0:
 		var st: ShopState = Game.state

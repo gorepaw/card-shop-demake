@@ -49,6 +49,8 @@ static func action_at(p: Vector2) -> String:
 
 
 func _input(event: InputEvent) -> void:
+	if not visible:
+		return
 	if event is InputEventScreenTouch:
 		var held: String = _touches.get(event.index, "")
 		if event.pressed:
