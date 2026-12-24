@@ -31,7 +31,6 @@ engine-data/
 # Godot
 engine/.godot/
 engine/bin/
-export_presets.cfg
 build/
 
 # Native build output

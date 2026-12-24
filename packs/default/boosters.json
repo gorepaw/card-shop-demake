@@ -4,7 +4,7 @@
       "id": "starter_wave",
       "name": "Starter Wave",
       "wholesale": 60,
-      "msrp": 100,
+      "msrp": 399,
       "cards_per_pack": 5,
       "slots": [
         { "count": 4, "pool": "common" },

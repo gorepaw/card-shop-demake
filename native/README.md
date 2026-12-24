@@ -20,7 +20,17 @@ Requirements: Python 3, SCons (`pip install scons`), and a C++17 compiler
 git submodule update --init --recursive
 cd native
 scons platform=windows target=template_debug    # or linux / macos
+scons platform=windows target=template_release  # for exported builds
 ```
+
+Exported builds need both. With the Godot 4.8 export templates installed:
+
+```sh
+godot --headless --path engine --export-release "Windows Desktop" ../build/windows/card-shop-demake.exe
+```
+
+The pack_bundler plugin adds packs/default, packs/sets, the engine data
+and the pool's card scripts to the .pck (see engine/addons/pack_bundler).
 
 This writes the library and `ocgcore.gdextension` into `engine/bin/`
 (gitignored). Then run `godot --headless --path engine --import` once (or
