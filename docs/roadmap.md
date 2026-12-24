@@ -137,4 +137,8 @@ Done so far:
   banlists now work without a ROM.
 - Structure decks open as their real 40-card lists: copy counts per set
   number from the decks' public set lists, in the snapshot as `copies`.
+- Release builds: Windows and web exports with the duel engine. The web
+  build runs real duels (Emscripten 6.0.12, wasm exceptions, Godot's
+  extension-capable template); `--engine-check` proves a build plays a
+  duel, and web builds take dev flags from the URL query.
 - Export pipeline: bundle packs/default next to the executable

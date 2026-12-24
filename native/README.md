@@ -32,6 +32,24 @@ godot --headless --path engine --export-release "Windows Desktop" ../build/windo
 The pack_bundler plugin adds packs/default, packs/sets, the engine data
 and the pool's card scripts to the .pck (see engine/addons/pack_bundler).
 
+### Web
+
+Needs Emscripten **6.0.12**, the version Godot 4.8's web templates are
+built with (`emsdk install 6.0.12 && emsdk activate 6.0.12`, then put
+`upstream/emscripten` on PATH). The web preset uses the extension-capable
+("dlink") single-threaded template.
+
+```sh
+scons platform=web target=template_release threads=no
+godot --headless --path engine --export-release "Web" ../build/web/index.html
+```
+
+Godot's web build uses wasm setjmp/longjmp, so the core and Lua are built
+with native wasm exceptions (`-fwasm-exceptions`); the main module supplies
+the C++ exception runtime. Check a build with the `--engine-check` dev flag
+(on web, dev flags go in the URL query: `index.html?--engine-check`): it
+plays a quick bot duel from engine data and logs the result to the console.
+
 This writes the library and `ocgcore.gdextension` into `engine/bin/`
 (gitignored). Then run `godot --headless --path engine --import` once (or
 restart the editor) so Godot registers the extension.

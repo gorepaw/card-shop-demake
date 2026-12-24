@@ -8,8 +8,7 @@ Nothing open right now.
 
 Maintainer answers from 2026-12-23. Kept here until each is built.
 
-- **Platforms: web first** (Emscripten build of the duel engine), Android
-  after.
+- **Platforms: Android next** (web is done: see native/README.md).
 - **Audio: ROM audio plus a CC0 fallback.** The importer extracts the ROM's
   music and sound effects into `packs/local/` (never committed); CC0 packs,
   credited, cover play without a ROM and shop sounds the ROM lacks.

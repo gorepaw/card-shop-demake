@@ -23,6 +23,11 @@ if env["platform"] == "linux":
     env.Append(CPPDEFINES=["LUA_USE_LINUX"])
 elif env["platform"] == "macos":
     env.Append(CPPDEFINES=["LUA_USE_MACOSX"])
+elif env["platform"] == "web":
+    # Godot's web build has setjmp/longjmp in wasm mode, which only pairs with
+    # native wasm exceptions; the main module provides the C++ EH runtime.
+    env.Append(CCFLAGS=["-fwasm-exceptions"])
+    env.Append(LINKFLAGS=["-fwasm-exceptions"])
 
 # Lua: the same file set ygopro-core builds (its lua/premake5.lua): no
 # interpreter/compiler/tests, and none of the libraries the core never opens.

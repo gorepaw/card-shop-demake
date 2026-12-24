@@ -9,22 +9,46 @@ var state: ShopState
 var rng := RandomNumberGenerator.new()
 
 
+var _user_args: PackedStringArray = []
+var _user_args_read := false
+
+
+## Dev args: the command line after `--`; in web builds, the page URL's query
+## (`?--new-game&--day=300&--duel`).
+func user_args() -> PackedStringArray:
+	if not _user_args_read:
+		_user_args_read = true
+		_user_args = OS.get_cmdline_user_args()
+		if OS.has_feature("web"):
+			var query = JavaScriptBridge.eval("window.location.search", true)
+			if query is String and query.length() > 1:
+				for part in query.substr(1).split("&", false):
+					_user_args.append(part.uri_decode())
+	return _user_args
+
+
 func _ready() -> void:
 	rng.randomize()
+	print("Duel engine: %s" % ("ready" if ClassDB.class_exists("OcgDuel") else "not available"))
+	if has_user_flag("--engine-check"):
+		var r := EngineCheck.run(EngineData.new(get_node("/root/Packs")), 7)
+		print("Engine check: %s, %d turns, winner %d%s" % ["ok" if r["ok"] else "FAILED", r["turns"], r["winner"],
+			"" if r["error"] == "" else " (%s)" % r["error"]])
 	_setup_input()
-	if not OS.get_cmdline_user_args().is_empty():
+	if not user_args().is_empty():
 		save_path = DEV_SAVE_PATH
 	if has_user_flag("--new-game"):
 		new_game()
 	else:
 		load_game()   # state stays null without a save: the title menu offers a new game
-	for arg in OS.get_cmdline_user_args():
+	for arg in user_args():
 		if arg.begins_with("--day=") and state:
 			state.day = arg.trim_prefix("--day=").to_int()
 	_run_cmdline_hooks()
 
 
 ## Dev hooks, passed after `--` on the Godot command line:
+##   --engine-check (a quick bot duel from engine data; prints the result)
 ##   --screenshot=<png path>  --screenshot-delay=<seconds>  --new-game  --day=<n>
 ##   (shop.gd: --stock-shelves --skip-to-open --terminal --open-pack --fill-case
 ##    --case --buylist --deck --deck-add --renovate --growth --speed=<x>
@@ -33,12 +57,12 @@ func _ready() -> void:
 ##    first set, uses a generated deck if yours is not legal)
 ##    --auto-days=<n>: play n days unattended, print each summary, quit)
 func has_user_flag(flag: String) -> bool:
-	return OS.get_cmdline_user_args().has(flag)
+	return user_args().has(flag)
 
 
 ## Value of a `--name=value` dev arg, or `fallback`.
 func user_value(prefix: String, fallback := "") -> String:
-	for arg in OS.get_cmdline_user_args():
+	for arg in user_args():
 		if arg.begins_with(prefix):
 			return arg.trim_prefix(prefix)
 	return fallback
@@ -47,7 +71,7 @@ func user_value(prefix: String, fallback := "") -> String:
 func _run_cmdline_hooks() -> void:
 	var shot := ""
 	var delay := 1.0
-	for arg in OS.get_cmdline_user_args():
+	for arg in user_args():
 		if arg.begins_with("--screenshot="):
 			shot = arg.trim_prefix("--screenshot=")
 		elif arg.begins_with("--screenshot-delay="):
