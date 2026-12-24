@@ -43,10 +43,12 @@ Done: WC2006 + EDS extractors, `importer.py build`, catalog merge by passcode
 (2,189 cards), committed real-set snapshot (44 products, 3,408 printings).
 In-game importer (GDScript port, output identical to the Python tool):
 title screen "Import game data" or drop a dump on the window; packs go to
-user://packs/. Next: bundle packs/default + packs/sets into exports (an
-EditorExportPlugin adding them under res://packs), web file picking (JS
-bridge), hand-fill structure deck contents. Printings neither ROM contains
-are cut by design.
+user://packs/. Exports bundle packs/default + packs/sets (an
+EditorExportPlugin adds them under res://packs). On web the browser's own
+file picker hands the dump over through the JavaScript bridge; imports
+persist in IndexedDB (both dumps tested in headless Chrome: 2,201 cards,
+duels with the dump's art). Structure decks open as their real lists.
+Printings neither ROM contains are cut by design.
 
 - Map EDS layout: card table, names, stats, passcodes, art tiles/palettes
 - Map WC2006 layout, merge by passcode

@@ -26,6 +26,28 @@ const RARITY_ABBR := {
 	"parallel": "PR", "ultra": "UR", "gold": "GR", "secret": "ScR", "ultimate": "UtR", "ghost": "GhR",
 }
 
+const WEB_PICKER_JS := """
+(function () {
+	var input = document.createElement('input');
+	input.type = 'file';
+	input.accept = '.gba';
+	input.onchange = function () {
+		var file = input.files[0];
+		if (!file) return;
+		var reader = new FileReader();
+		reader.onload = function () {
+			var bytes = new Uint8Array(reader.result), text = '';
+			for (var i = 0; i < bytes.length; i += 0x8000)
+				text += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+			window.cardShopPicked(btoa(text));
+		};
+		reader.onerror = function () { window.cardShopPicked(''); };
+		reader.readAsArrayBuffer(file);
+	};
+	input.click();
+})();
+"""
+
 var phase := Phase.TITLE
 var minute := float(START_MIN)
 var spawn_minutes: Array[float] = []
@@ -62,6 +84,7 @@ var _dev_speed := 1.0               # --speed=<x>
 var _guide_uid := ""                # set shown in the price guide
 var _title_ids: Array = []          # action id per title menu row
 var _guide_rows: Array = []         # [price, printing] behind the price guide list
+var _web_pick_cb: JavaScriptObject   # keeps the web picker's callback alive
 var _auto_days := 0                 # --auto-days=<n>
 
 
@@ -967,6 +990,9 @@ func _card_data_count() -> int:
 
 
 func _open_import_dialog() -> void:
+	if OS.has_feature("web"):
+		_open_web_picker()
+		return
 	var dlg := FileDialog.new()
 	dlg.use_native_dialog = true
 	dlg.access = FileDialog.ACCESS_FILESYSTEM
@@ -979,10 +1005,30 @@ func _open_import_dialog() -> void:
 	dlg.popup_centered()
 
 
+## Web: the browser's own file picker. The page reads the file and hands it
+## over base64-encoded; it stays in the browser (user:// is IndexedDB).
+func _open_web_picker() -> void:
+	if _web_pick_cb == null:
+		_web_pick_cb = JavaScriptBridge.create_callback(_on_web_file)
+		JavaScriptBridge.get_interface("window").cardShopPicked = _web_pick_cb
+	JavaScriptBridge.eval(WEB_PICKER_JS, true)
+
+
+func _on_web_file(args: Array) -> void:
+	if args.size() < 1 or not (args[0] is String) or args[0] == "":
+		say("Couldn't read that file.")
+		return
+	say("Reading the dump...")
+	_import_bytes(Marshalls.base64_to_raw(args[0]))
+
+
 ## Reads a dump the player picked, builds a pack in user://packs/ and reloads
 ## the catalog. The file is read locally and never leaves the machine.
 func _import_file(path: String) -> void:
-	var bytes := FileAccess.get_file_as_bytes(path)
+	_import_bytes(FileAccess.get_file_as_bytes(path))
+
+
+func _import_bytes(bytes: PackedByteArray) -> void:
 	if bytes.is_empty():
 		say("Couldn't read that file.")
 		return
