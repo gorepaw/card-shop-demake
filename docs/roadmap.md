@@ -124,4 +124,7 @@ Done so far:
 - Staff skill: clerks and stockers level up at 10 and 30 days on the
   job (faster ring-up; more frequent, fuller restocks) and their wage
   rises 25% per level. Letting someone go loses it.
+- Ante for customer duels: before the duel you see a random card from
+  each deck (and can look at them or back out); the winner takes both.
+  Losing takes yours out of your deck; winning puts theirs in the case.
 - Export pipeline: bundle packs/default next to the executable

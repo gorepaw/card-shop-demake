@@ -1525,7 +1525,37 @@ func _challenge(c: Customer) -> void:
 		opponent["tier"] = "kid" if Game.rng.randf() < 0.4 else "casual"
 		opponent["archetype"] = Archetypes.crowd(Packs, Game.state.date(), Game.state.meta["local"], Game.rng)
 		deck = DeckBuilder.build(Packs, Game.state.date(), opponent["tier"], Game.rng, opponent["archetype"])
-	_start_duel(DeckBuilder.from_inventory(Packs, Game.state.inventory.deck), deck, opponent)
+	opponent["ante"] = {"mine": Ante.pick_mine(Game.state, Game.rng),
+		"theirs": Ante.pick_theirs(Packs, deck, Game.state.date(), Game.rng)}
+	_pending_duel = {"deck": deck, "opponent": opponent}
+	_menu_ante()
+
+
+## A customer duel waiting on the ante: {deck, opponent}.
+var _pending_duel := {}
+
+
+func _menu_ante(keep := false) -> void:
+	var ante: Dictionary = _pending_duel["opponent"]["ante"]
+	var name_of := func(k: String) -> String: return _card_name(Inventory.parse_single(k)["card"], 18) if k != "" else "nothing"
+	_open_menu("ante", "ANTE: winner takes both", PackedStringArray([
+		"You: %s" % name_of.call(ante["mine"]), "Them: %s" % name_of.call(ante["theirs"]), "Duel!", "Back out"]), keep)
+
+
+func _choose_ante(i: int) -> void:
+	var ante: Dictionary = _pending_duel["opponent"]["ante"]
+	match i:
+		0, 1:
+			var k: String = ante["mine" if i == 0 else "theirs"]
+			if k != "":
+				_view("YOUR ANTE" if i == 0 else "THEIR ANTE", [_printing_for_view(k)], func(): _menu_ante(true))
+		2:
+			var p := _pending_duel
+			_pending_duel = {}
+			_start_duel(DeckBuilder.from_inventory(Packs, Game.state.inventory.deck), p["deck"], p["opponent"])
+		_:
+			_pending_duel = {}
+			_close_menu()
 
 
 func _on_duel_finished(winner: int) -> void:
@@ -1549,6 +1579,10 @@ func _on_duel_finished(winner: int) -> void:
 		c.set_meta("dueled", true)
 	if winner == 0:
 		Game.state.reputation = clampf(Game.state.reputation + DUEL_WIN_REP, 0.0, 100.0)
+	var ante: Dictionary = opp.get("ante", {})
+	match Ante.settle(Game.state, ante.get("mine", ""), ante.get("theirs", ""), winner):
+		"won": say("You won their ante: %s. It's in the case." % _card_name(Inventory.parse_single(ante["theirs"])["card"], 20))
+		"lost": say("You lost your ante: %s." % _card_name(Inventory.parse_single(ante["mine"])["card"], 20))
 	if id != "":
 		Game.state.today["dueled"] = Game.state.today.get("dueled", []) + [id]
 		Regulars.adjust(Game.state, id, DUEL_LOYALTY)
@@ -1682,6 +1716,8 @@ func _on_chosen(i: int) -> void:
 					_chat(c)
 				1: _challenge(c)
 				_: _close_menu()
+		"ante":
+			_choose_ante(i)
 		"table":
 			match i:
 				0: _menu_deck()
@@ -1742,6 +1778,9 @@ func _on_cancelled() -> void:
 		"order", "open", "growth", "events", "guide_sets", "preorder": _menu_terminal(true)
 		"guide": _menu_guide_sets(true)
 		"case", "buylist", "trade", "table", "talk": _close_menu()
+		"ante":
+			_pending_duel = {}
+			_close_menu()
 		"locals_join": _finish_day()
 		"deck", "deckadd": _menu_table(true)
 		"deckcard": _menu_deck(true)
