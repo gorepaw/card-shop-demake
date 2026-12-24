@@ -45,6 +45,7 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS   # F9/F10 work while the game is paused
 	OS.add_logger(error_log)
 	rng.randomize()
+	print("Card Shop Demake, build %s" % BuildInfo.version())
 	print("Duel engine: %s" % ("ready" if ClassDB.class_exists("OcgDuel") else "not available"))
 	if has_user_flag("--engine-check"):
 		var r := EngineCheck.run(EngineData.new(get_node("/root/Packs")), 7)
