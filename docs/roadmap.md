@@ -153,3 +153,9 @@ Done so far:
   Music and effect volumes in a Sound menu (title and terminal), saved to
   user://settings.cfg. `--mute` silences dev runs; `--auto-days` mutes.
 - Export pipeline: bundle packs/default next to the executable
+
+## Later
+- Research: the ROMs' sound driver (Konami's in-house "GUN" driver, no
+  public documentation). Map its song table, sequence format and samples,
+  then extract music and effects locally into packs/local/audio/ like the
+  rest of the importer's output (never committed). Decided 2026-12-23.
