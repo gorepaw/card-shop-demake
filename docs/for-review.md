@@ -2,59 +2,30 @@
 
 Things the code works around for now but someone has to decide. Newest first.
 
-## Historical banlists
-The game uses the banlists from the user's WC2006 dump, mapped to dates by
-hand in `engine/scripts/core/banlists.gd` (`DATED`). The mapping is a guess:
-the ROM has no dates, and inferring them from set coverage is unreliable.
-The four unnamed lists in the dump are unused, so nothing is restricted
-before 2003-01. Options:
-- Keep the ROM lists and confirm the dates by hand.
-- Commit a curated banlist snapshot (passcode + limit + date, like
-  `packs/sets/`) and stop reading lists from the dump.
+Nothing open right now.
 
-## Structure deck contents
-The snapshot has no copy counts for structure decks, so fixed decks are not
-sealed products yet. They need hand-filling (passcode + count).
+# Decided
 
-## Set data source terms
-`packs/sets/` was built from a public card database's API (credited in
-`tools/data/README.md`). Its redistribution terms are unclear; the snapshot
-holds only historical facts, but confirm that's acceptable.
+Maintainer answers from 2026-12-23. Kept here until each is built.
 
-## Default pack price
-`packs/default` (the 12 original cards used without a dump) still has an
-msrp of $1.00; most real boosters are $3.99 in the snapshot.
-
-## Export templates
-Godot export templates for 4.8 aren't installed, so no builds have been made
-(about 1 GB from the official Godot site). Until they are: the native file
-picker on the title screen is untested (drag-and-drop and the import itself
-are tested). Bundling packs/default + packs/sets into exports is done (the
-pack_bundler editor plugin) and checked with a headless `--export-pack`.
-
-`engine/export_presets.cfg` (Windows + Web presets, excluding tests/) exists
-locally but `.gitignore` excludes it, as is common because presets can hold
-signing passwords. Ours holds none: commit it, or keep it local?
-
-## Audio
-No sound yet. Needs a source: original chiptune, CC0 packs, or a contributor.
-
-## Regulars' names and archetype picks
-Story and a named cast are off for now (2026-12-23): the game is about the
-shop. Six regulars remain in `engine/scripts/shop/regulars.gd`, each a tier
-plus three favourite archetypes. Their names, looks and lines are
-placeholders. Confirm or change them, and the archetype list in
-`engine/scripts/duel/archetypes.gd`.
-
-## Duel stakes
-Duels with customers currently have small, fixed rewards: a regular gains
-3 loyalty from any duel, and a win adds 1 reputation. No money or cards
-change hands. Options: keep it friendly like this, add ante or prize cards,
-or tie them to event results. Kids play randomly, casual players blunder
-35% of the time, competitive 10%, rivals never (`DuelSession.BLUNDER`).
-
-## Web and Android duels
-The rules engine is a native GDExtension built for Windows only so far. The
-design calls for web (wasm) and Android builds; those need their toolchains
-(Emscripten, the Android NDK) installed. Until then those builds fall back to
-the field preview.
+- **Duel stakes: ante.** Each duelist puts up a random card from their deck
+  and the winner takes both. Your ante comes out of your own stock.
+- **Regulars: procedural per save.** Each new game generates its regulars
+  (original names, look, tier, favourite archetypes); more appear as
+  reputation grows, some drift away when loyalty drops. Replaces the six
+  placeholders.
+- **Default pack price: $3.99**, like the real boosters.
+- **Banlists: curated snapshot.** Commit the real TCG lists (passcode + limit
+  + effective date) as a frozen snapshot built once from public records, like
+  `packs/sets/`, and stop reading lists from the dump.
+- **Set data terms: keep `packs/sets/` as-is** with the courtesy credit.
+- **Structure decks: fill copy counts** (passcode + count) as curated
+  overrides in `tools/data/`, regenerate the snapshot, review the diff.
+- **Builds: install the Godot 4.8 export templates, commit
+  `export_presets.cfg`** (it holds no secrets), make a first local Windows
+  build. Nothing is published.
+- **Platforms: web first** (Emscripten build of the duel engine), Android
+  after.
+- **Audio: ROM audio plus a CC0 fallback.** The importer extracts the ROM's
+  music and sound effects into `packs/local/` (never committed); CC0 packs,
+  credited, cover play without a ROM and shop sounds the ROM lacks.
