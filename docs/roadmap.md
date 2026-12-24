@@ -131,4 +131,8 @@ Done so far:
   tier, three favourite archetypes), starting with four. Reputation makes
   room for up to ten, and ones whose loyalty bottoms out stop coming; the
   day summary says who's new and who left. Old saves get a fresh set.
+- Banlists from a curated snapshot: the eight official TCG lists from
+  2003-01 to 2006-09 in packs/sets/banlists.json (passcode + limit +
+  date, built by tools/data/build_banlists.py). Dump lists are ignored, and
+  banlists now work without a ROM.
 - Export pipeline: bundle packs/default next to the executable

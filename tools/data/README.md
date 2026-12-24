@@ -85,3 +85,21 @@ None of these are official. Treat them as tunable estimates.
   differs from the distinct card count for many sets. The script prints these.
 - Dark Beginning 2 has six holes in its numbering.
 - Soul of the Duelist short prints are as upstream lists them (unverified).
+
+## Banlists
+
+`build_banlists.py` writes `packs/sets/banlists.json`: each official TCG
+Forbidden & Limited list from 2003-01 to 2006-09 as an effective date plus
+passcode -> copies allowed, for cards in the set snapshot. No card names.
+
+```
+python tools/data/build_banlists.py            # diff, write nothing
+python tools/data/build_banlists.py --write
+```
+
+Sources: the lists from [YAML Yugi's limit regulation data](https://github.com/DawnbrandBots/yaml-yugi-limit-regulation)
+(Konami's TCG lists by Konami card id; its code is AGPL-3.0), and Konami id ->
+passcode from the YGOPRODeck API (`cardinfo.php?misc=yes`). Both cached in
+`packs/local/.cache/`, never committed. Dates are the European site's
+effective dates, as that dataset records them. The game ignores lists found
+in imported dumps.

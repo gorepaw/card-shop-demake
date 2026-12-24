@@ -8,9 +8,6 @@ Nothing open right now.
 
 Maintainer answers from 2026-12-23. Kept here until each is built.
 
-- **Banlists: curated snapshot.** Commit the real TCG lists (passcode + limit
-  + effective date) as a frozen snapshot built once from public records, like
-  `packs/sets/`, and stop reading lists from the dump.
 - **Structure decks: fill copy counts** (passcode + count) as curated
   overrides in `tools/data/`, regenerate the snapshot, review the diff.
 - **Platforms: web first** (Emscripten build of the duel engine), Android

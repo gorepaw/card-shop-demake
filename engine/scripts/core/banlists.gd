@@ -2,15 +2,12 @@ class_name Banlists
 extends RefCounted
 ## Forbidden/Limited lists by in-game date.
 ##
-## Source today: the WC2006 local pack's dated lists (2003-01 .. 2005-09).
-## PROVISIONAL: dates are taken from the list names; the four unnamed lists
-## (likely 2002) aren't used, so dates before 2003-01 have no restrictions.
-## See docs/for-review.md: a curated historical snapshot should replace this.
+## Source: the curated snapshot of the official TCG lists in
+## packs/sets/banlists.json (effective date + passcode -> copies), built with
+## tools/data/build_banlists.py. Lists in imported dumps are ignored. Before
+## the first list (2003-01-01) nothing is restricted.
 
-const DATED := {
-	"2003_01": "2003-01-01", "2003_09": "2003-09-01", "2004_03": "2004-03-01",
-	"2004_09": "2004-09-01", "2005_03": "2005-03-01", "2005_09": "2005-09-01",
-}
+const SOURCE_PACK := "sets"
 const MAX_COPIES := 3
 
 

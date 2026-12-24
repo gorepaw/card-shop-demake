@@ -197,6 +197,8 @@ func _load_boosters(meta: Dictionary) -> void:
 
 func _load_banlists(meta: Dictionary) -> void:
 	var pid: String = meta["id"]
+	if pid != Banlists.SOURCE_PACK:
+		return      # only the curated snapshot; dumps' own lists are ignored
 	var data = _read_json(meta["_path"].path_join("banlists.json"))
 	if not data is Dictionary:
 		return
@@ -207,7 +209,7 @@ func _load_banlists(meta: Dictionary) -> void:
 			if key != "":
 				limits[key] = int(l["limits"][local_id])
 		var id := str(l.get("id", ""))
-		banlists.append({"id": id, "date": str(l.get("date", Banlists.DATED.get(id, ""))), "limits": limits})
+		banlists.append({"id": id, "date": str(l.get("date", "")), "limits": limits})
 
 
 ## Local card id -> canonical key: pack alias first, then a bare passcode.

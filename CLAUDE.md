@@ -10,8 +10,10 @@ project in `engine/`; see README.md, docs/design.md (scope decisions: check befo
   structures, never contain dumped data.
 - Exception: `packs/sets/` is a curated, frozen snapshot of historical set data
   (set codes/names, release dates, pack structure, printings as passcode + set
-  number + rarity). It holds no card names, text or art. Regenerate it only with
-  `tools/data/build_sets.py`, review the diff, and never fetch it at runtime.
+  number + rarity) and the historical TCG banlists (passcode + limit + date).
+  It holds no card names, text or art. Regenerate it only with
+  `tools/data/build_sets.py` / `build_banlists.py`, review the diff, and never
+  fetch it at runtime.
 - Card scripts (Project Ignis CardScripts) and engine card data derived from
   the community card database (BabelCDB) are fetched/built locally into the
   gitignored `card-scripts/`, `card-data/`, `engine-data/`. They are never
