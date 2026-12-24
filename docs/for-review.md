@@ -23,4 +23,6 @@ Things the code works around for now but someone has to decide. Newest first.
 
 Maintainer answers from 2026-12-23. Kept here until each is built.
 
-- **Platforms: Android next** (web is done: see native/README.md).
+All built (web and Android builds, ante, procedural regulars, $3.99 packs,
+banlist snapshot, structure deck copies, committed presets, audio).
+

@@ -274,6 +274,12 @@ func _update_hud() -> void:
 
 
 func _update_hint(delta: float) -> void:
+	_set_hint(delta)
+	if Game.touch:
+		hint.text = Game.keys(hint.text)
+
+
+func _set_hint(delta: float) -> void:
 	if _ticker_time > 0.0:
 		_ticker_time -= delta
 		hint.text = _ticker
@@ -578,7 +584,7 @@ func _finish_day() -> void:
 	else:
 		Game.save_game()
 		lines.append_array(["", "Z: next day (saved)"])
-	info_label.text = "\n".join(lines)
+	info_label.text = Game.keys("\n".join(lines))
 	info_panel.show()
 	if phase == Phase.GAME_OVER:
 		Audio.stop_music()

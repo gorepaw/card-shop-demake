@@ -7,14 +7,17 @@ const DEV_SAVE_PATH := "user://dev_save.json"   # any dev arg: never touch the r
 var save_path := SAVE_PATH
 var state: ShopState
 var rng := RandomNumberGenerator.new()
+var touch := false                  # on-screen buttons are up (keys() names them)
 
 
+const ANDROID_ARGS := "user://dev_args.txt"
 var _user_args: PackedStringArray = []
 var _user_args_read := false
 
 
 ## Dev args: the command line after `--`; in web builds, the page URL's query
-## (`?--new-game&--day=300&--duel`).
+## (`?--new-game&--day=300&--duel`). Android debug builds also read one flag
+## per line from user://dev_args.txt (push it with `adb shell run-as <pkg>`).
 func user_args() -> PackedStringArray:
 	if not _user_args_read:
 		_user_args_read = true
@@ -24,6 +27,9 @@ func user_args() -> PackedStringArray:
 			if query is String and query.length() > 1:
 				for part in query.substr(1).split("&", false):
 					_user_args.append(part.uri_decode())
+		if OS.has_feature("android") and OS.is_debug_build() and FileAccess.file_exists(ANDROID_ARGS):
+			for line in FileAccess.get_file_as_string(ANDROID_ARGS).split("\n", false):
+				_user_args.append(line.strip_edges())
 	return _user_args
 
 
@@ -35,6 +41,7 @@ func _ready() -> void:
 		print("Engine check: %s, %d turns, winner %d%s" % ["ok" if r["ok"] else "FAILED", r["turns"], r["winner"],
 			"" if r["error"] == "" else " (%s)" % r["error"]])
 	_setup_input()
+	_add_touch_pad()
 	if has_user_flag("--mute") or user_value("--auto-days=", "0") != "0":
 		Audio.muted = true
 	if not user_args().is_empty():
@@ -50,6 +57,7 @@ func _ready() -> void:
 
 
 ## Dev hooks, passed after `--` on the Godot command line:
+##   --touch (on-screen buttons, mouse as a finger)
 ##   --mute (no music or sound effects; --auto-days mutes too)
 ##   --engine-check (a quick bot duel from engine data; prints the result)
 ##   --screenshot=<png path>  --screenshot-delay=<seconds>  --new-game  --day=<n>
@@ -144,6 +152,28 @@ func delete_save() -> void:
 
 ## GBA button map. Keyboard: arrows, Z=A, X=B, Enter=Start, Backspace=Select,
 ## A/S = L/R. Gamepads map to the matching face buttons.
+## On-screen buttons when there's a touchscreen; --touch forces them (and
+## lets the mouse act as a finger) for testing on desktop.
+func _add_touch_pad() -> void:
+	var forced := has_user_flag("--touch")
+	if not forced and not DisplayServer.is_touchscreen_available():
+		return
+	touch = true
+	if forced:
+		Input.emulate_touch_from_mouse = true
+	var layer := CanvasLayer.new()
+	layer.layer = 100
+	add_child(layer)
+	layer.add_child(TouchPad.new())
+
+
+## Hint text names keyboard keys; with the touch pad, name its buttons.
+func keys(text: String) -> String:
+	if not touch:
+		return text
+	return text.replace("X/Enter:", "B/START:").replace("Z:", "A:").replace("X:", "B:").replace("S: fast", "R: fast")
+
+
 func _setup_input() -> void:
 	var binds := {
 		"gba_a": [KEY_Z, KEY_J, JOY_BUTTON_A],
