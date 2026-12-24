@@ -11,6 +11,10 @@ const TOUCH_MODES := ["auto", "on", "off"]
 var fullscreen := false
 var touch_mode := "auto"
 var _touch_pad: TouchPad
+var error_log := ErrorLog.new()
+var bug_report: BugReport
+var debug_panel: DebugPanel
+var help_panel: HelpPanel
 var touch := false                  # on-screen buttons are up (keys() names them)
 
 
@@ -38,6 +42,8 @@ func user_args() -> PackedStringArray:
 
 
 func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS   # F9/F10 work while the game is paused
+	OS.add_logger(error_log)
 	rng.randomize()
 	print("Duel engine: %s" % ("ready" if ClassDB.class_exists("OcgDuel") else "not available"))
 	if has_user_flag("--engine-check"):
@@ -45,6 +51,12 @@ func _ready() -> void:
 		print("Engine check: %s, %d turns, winner %d%s" % ["ok" if r["ok"] else "FAILED", r["turns"], r["winner"],
 			"" if r["error"] == "" else " (%s)" % r["error"]])
 	_setup_input()
+	bug_report = BugReport.new()
+	add_child(bug_report)
+	debug_panel = DebugPanel.new()
+	add_child(debug_panel)
+	help_panel = HelpPanel.new()
+	add_child(help_panel)
 	_load_settings()
 	_apply_fullscreen()
 	_apply_touch()
@@ -219,6 +231,32 @@ func _apply_touch() -> void:
 	Input.emulate_touch_from_mouse = want and not DisplayServer.is_touchscreen_available()
 
 
+## F9 bug report and F10 debug panel work everywhere, over any menu.
+func _input(event: InputEvent) -> void:
+	if event.is_action_pressed("debug_report") and not bug_report.is_open():
+		get_viewport().set_input_as_handled()
+		if debug_panel.is_open():
+			debug_panel.close()
+		bug_report.open()
+	elif event.is_action_pressed("debug_panel") and not bug_report.is_open():
+		get_viewport().set_input_as_handled()
+		debug_panel.toggle()
+
+
+## Everything a bug report records besides the message and screenshot.
+func report_context() -> Dictionary:
+	var ctx := {
+		"build": BuildInfo.version(), "platform": OS.get_name(), "godot": Engine.get_version_info()["string"],
+		"dev_args": Array(user_args()), "touch": touch, "cards_loaded": Packs.cards.size(),
+		"errors": error_log.errors(), "error_count": error_log.error_count, "output": error_log.lines().slice(-60),
+	}
+	for n in get_tree().get_nodes_in_group("report_context"):
+		ctx[str(n.name).to_snake_case()] = n.report_context()
+	if state != null:
+		ctx["save"] = state.to_dict()
+	return ctx
+
+
 ## Hint text names keyboard keys; with the touch pad, name its buttons.
 func keys(text: String) -> String:
 	if not touch:
@@ -234,6 +272,8 @@ func _setup_input() -> void:
 		"gba_select": [KEY_BACKSPACE, JOY_BUTTON_BACK],
 		"gba_l": [KEY_A, JOY_BUTTON_LEFT_SHOULDER],
 		"gba_r": [KEY_S, JOY_BUTTON_RIGHT_SHOULDER],
+		"debug_report": [KEY_F9],
+		"debug_panel": [KEY_F10],
 	}
 	for action in binds:
 		if InputMap.has_action(action):

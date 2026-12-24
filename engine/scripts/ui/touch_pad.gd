@@ -15,6 +15,7 @@ const ROUND := {               # action -> [center, radius, label]
 const PILLS := {               # action -> [rect, label]
 	"gba_l": [Rect2(0, 16, 26, 12), "L"],
 	"gba_r": [Rect2(358, 16, 26, 12), "R"],
+	"debug_report": [Rect2(326, 16, 28, 12), "BUG"],
 	"gba_select": [Rect2(14, 124, 26, 9), "SEL"],
 	"gba_start": [Rect2(344, 128, 30, 9), "START"],
 }

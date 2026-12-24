@@ -357,6 +357,25 @@ func _end() -> void:
 	_open(text, [{"label": "Leave the table"}], "end")
 
 
+## Debug panel: ends the duel now with this winner (0 you, 1 rival, 2 draw).
+func debug_end(who: int) -> void:
+	if session == null or _over:
+		return
+	menu.hide()
+	session.winner = who
+	if not _busy:
+		_end()
+
+
+## What a bug report should know about the duel.
+func report_context() -> Dictionary:
+	if session == null:
+		return {}
+	return {"turn": session.turn, "phase": session.phase, "active": session.active, "winner": session.winner,
+		"status": status, "board": session.field_state(), "log": session.history + session.events,
+		"prompt_type": int(session.prompt.get("type", -1)) if not session.prompt.is_empty() else -1}
+
+
 func _finish() -> void:
 	menu.hide()
 	hide()

@@ -25,6 +25,8 @@ var win_reason := 0
 var turn := 0
 var phase := "draw"
 var active := 0
+const HISTORY_KEEP := 80
+var history: Array[String] = []     # the last lines shown, for bug reports
 var events: Array[String] = []      # new lines since take_events()
 var last_hint := 0                  # description of the latest "select ..." hint
 var sounds: Array[String] = []     # sound names since take_sounds()
@@ -129,6 +131,9 @@ func take_marks() -> Array[Dictionary]:
 func take_events() -> Array[String]:
 	var out := events.duplicate()
 	events.clear()
+	history.append_array(out)
+	if history.size() > HISTORY_KEEP:
+		history = history.slice(-HISTORY_KEEP)
 	return out
 
 

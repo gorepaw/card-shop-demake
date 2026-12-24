@@ -36,3 +36,13 @@ project in `engine/`; see README.md, docs/design.md (scope decisions: check befo
   (exit code = failures). Reference cards by passcode, never by name.
 - Dev hooks (after `--`) use `user://dev_save.json`, never the real save;
   `--auto-days=<n> --speed=<x>` plays whole days unattended. See game.gd.
+
+## Playtest reports
+- The maintainer files bug reports in game (F9; F10 is the debug panel).
+  At the start of a session run `python tools/dev/reports.py` and handle
+  each new report: read report.json (message, where, errors, recent output)
+  and look at screenshot.png; save.json is the game state (copy it to
+  `user://dev_save.json` to reproduce with dev flags). Fix it or log it in
+  docs/for-review.md, then archive it with `--done <id>`.
+- Reports stay on this machine: screenshots can show art from the
+  maintainer's dumps. Never commit or paste them anywhere public.

@@ -1,6 +1,7 @@
 @tool
 extends EditorExportPlugin
-## Adds data that lives outside engine/ to every export:
+## Adds data that lives outside engine/ to every export (plus
+## res://build_info.json, the commit it was built from):
 ##   <repo>/packs/{default,sets}/*.json   -> res://packs/<id>/
 ##   <repo>/engine-data/engine_cards.json -> res://engine-data/   (if built)
 ##   the card scripts that file lists     -> res://card-scripts/  (if fetched)
@@ -18,6 +19,7 @@ func _get_name() -> String:
 
 func _export_begin(_features: PackedStringArray, _is_debug: bool, _path: String, _flags: int) -> void:
 	var repo := ProjectSettings.globalize_path("res://").path_join("..").simplify_path()
+	_add_build_info(repo)
 	for id in BUNDLED:
 		var dir := repo.path_join("packs").path_join(id)
 		for f in DirAccess.get_files_at(dir):
@@ -38,6 +40,17 @@ func _export_begin(_features: PackedStringArray, _is_debug: bool, _path: String,
 			missing += 1
 	if missing > 0:
 		push_warning("PackBundler: %d card scripts missing; run tools/scripts/fetch_card_scripts.py" % missing)
+
+
+## res://build_info.json: the commit and date the export was made from, for
+## bug reports (BuildInfo reads it).
+func _add_build_info(repo: String) -> void:
+	var out := []
+	var commit := ""
+	if OS.execute("git", ["-C", repo, "rev-parse", "--short", "HEAD"], out) == 0 and not out.is_empty():
+		commit = str(out[0]).strip_edges()
+	var info := {"commit": commit, "built": Time.get_datetime_string_from_system(true)}
+	add_file("res://build_info.json", JSON.stringify(info).to_utf8_buffer(), false)
 
 
 func _add(src: String, dest: String) -> void:

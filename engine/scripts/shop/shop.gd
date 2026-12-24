@@ -19,7 +19,7 @@ const CASE_FRONT := Vector2(240, 158)
 const TERMINAL_ITEMS := [
 	["Order stock", "order"], ["Open a pack", "open"], ["Backroom", "backroom"],
 	["Staff & renovation", "growth"], ["Events", "events"], ["Price guide", "guide"],
-	["Pre-orders", "soon"], ["Options", "options"], ["Save game", "save"], ["Log off", "off"],
+	["Pre-orders", "soon"], ["How to play", "help"], ["Options", "options"], ["Save game", "save"], ["Log off", "off"],
 ]
 const RARITY_ABBR := {
 	"common": "C", "short_print": "SP", "super_short_print": "SSP", "rare": "R", "super": "SR",
@@ -91,6 +91,8 @@ var _auto_days := 0                 # --auto-days=<n>
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	add_to_group("debug_target")
+	add_to_group("report_context")
 	world = Node2D.new()
 	world.process_mode = Node.PROCESS_MODE_PAUSABLE
 	add_child(world)
@@ -117,6 +119,196 @@ func _ready() -> void:
 	else:
 		_start_day()
 	_dev_flags()
+
+
+# ------------------------------------------------------------------ debug panel / reports
+
+const DEBUG_SPEEDS := [1.0, 4.0, 10.0]
+
+
+func debug_actions() -> Array:
+	if Game.state == null:
+		return []
+	var a := []
+	if _mode == "duel" and duel_screen.visible:
+		a.append_array([["Win this duel", "duel_win"], ["Lose this duel", "duel_lose"]])
+	a.append_array([
+		["+$100", "cash100"], ["+$1,000", "cash1000"], ["Reputation +10", "rep_up"], ["Reputation -10", "rep_down"],
+		["Speed x%s (cycle)" % str(_dev_speed), "speed"],
+	])
+	if phase == Phase.DAY and _mode != "duel":
+		a.append_array([
+			["Skip to closing", "close"], ["Customer walks in", "customer"], ["A regular walks in", "regular"],
+			["Seller at the register", "seller"], ["Trader at the register", "trader"],
+			["Free box of the newest set", "box"], ["Stock all shelves", "stock"], ["Open packs into the case", "fill"],
+			["Practice duel now", "duel"],
+		])
+	if phase in [Phase.DAY, Phase.SUMMARY] and _mode != "duel":
+		a.append_array([["Skip 1 day", "skip1"], ["Skip 7 days", "skip7"], ["Skip 30 days", "skip30"]])
+	a.append_array([["Save to slot 1", "slot_save1"], ["Load slot 1", "slot_load1"],
+		["Save to slot 2", "slot_save2"], ["Load slot 2", "slot_load2"]])
+	return a
+
+
+## Runs a debug action; returns a line for the panel.
+func debug_run(id: String) -> String:
+	var st: ShopState = Game.state
+	match id:
+		"duel_win", "duel_lose":
+			Game.debug_panel.close()
+			duel_screen.debug_end(0 if id == "duel_win" else 1)
+			return ""
+		"cash100", "cash1000":
+			st.cash += 10000 if id == "cash100" else 100000
+			return "Cash is now %s." % GameDate.money(st.cash)
+		"rep_up", "rep_down":
+			st.reputation = clampf(st.reputation + (10.0 if id == "rep_up" else -10.0), 0.0, 100.0)
+			return "Reputation %.1f." % st.reputation
+		"speed":
+			_dev_speed = DEBUG_SPEEDS[(DEBUG_SPEEDS.find(_dev_speed) + 1) % DEBUG_SPEEDS.size()]
+			return "Game speed x%s." % str(_dev_speed)
+		"close":
+			_clear_floor()
+			minute = CLOSE_MIN
+			Game.debug_panel.close()
+			return ""
+		"customer":
+			_spawn_customer()
+			return "A customer is coming in."
+		"regular":
+			var ids := Regulars.ids(st)
+			if ids.is_empty():
+				return "No regulars yet."
+			var id_r: String = ids[Game.rng.randi() % ids.size()]
+			_spawn_customer(id_r)
+			return "%s is coming in." % Regulars.name(st, id_r)
+		"seller":
+			_debug_at_register({"kind": "seller", "action": "sell", "cards": Economy.seller_cards(st, Packs, Game.rng)})
+			return "A seller is at the register."
+		"trader":
+			var trade := Economy.trade_plan(st, Packs, Game.rng)
+			if trade.is_empty():
+				return "No trade possible (the case needs cards worth trading for)."
+			Inventory.take(st.inventory.singles, trade["want"], 1)
+			var plan := {"kind": "trader", "action": "trade"}
+			plan.merge(trade)
+			_debug_at_register(plan)
+			return "A trader is at the register."
+		"box":
+			var avail := Distributor.available(Packs, st.date())
+			if avail.is_empty():
+				return "Nothing is out yet."
+			var uid: String = avail[-1]
+			var b: Dictionary = Packs.boosters[uid]
+			st.cash += Distributor.box_cost(b)
+			st.order_box(uid, b)
+			return "A box of %s is in the backroom." % b["name"]
+		"stock":
+			var n := 0
+			for i in st.shelves.size():
+				for key in st.inventory.sealed.keys():
+					var moved := st.stock_shelf(i, key, _msrp(key))
+					if moved > 0:
+						n += moved
+						break
+			_sync_world()
+			return "Stocked %d." % n
+		"fill":
+			var opened := 0
+			for key in st.inventory.sealed.keys():
+				for n in mini(6, Inventory.count(st.inventory.sealed, key)):
+					st.inventory.open_sealed(key, Packs, Game.rng)
+					opened += 1
+			return "Opened %d packs into the case." % opened
+		"duel":
+			Game.debug_panel.close()
+			var mine := DeckBuilder.from_inventory(Packs, st.inventory.deck)
+			if not _deck_status()["ok"]:
+				mine = DeckBuilder.build(Packs, st.date(), "competitive", Game.rng)
+			_start_duel(mine)
+			return ""
+		"skip1", "skip7", "skip30":
+			var days := int(id.trim_prefix("skip"))
+			_debug_skip_days(days)
+			return "Skipped %d days: now %s." % [days, GameDate.pretty(st.date())]
+		"slot_save1", "slot_save2":
+			var path := _debug_slot(id)
+			if not Game.save_game():
+				return "Save failed."
+			DirAccess.copy_absolute(Game.save_path, path)
+			return "Saved to slot %s." % id.right(1)
+		"slot_load1", "slot_load2":
+			var path := _debug_slot(id)
+			if not FileAccess.file_exists(path):
+				return "Slot %s is empty." % id.right(1)
+			DirAccess.copy_absolute(path, Game.save_path)
+			Game.debug_panel.close()
+			_clear_floor()
+			menu.hide()
+			duel_screen.hide()
+			_mode = ""
+			if Game.load_game():
+				_start_day()
+			return ""
+	return ""
+
+
+static func _debug_slot(id: String) -> String:
+	return "user://debug_slot_%s.json" % id.right(1)
+
+
+## Puts a customer with this plan first in line at the register.
+func _debug_at_register(plan: Dictionary) -> void:
+	var c := Customer.new(Game.rng)
+	c.position = ShopLayout.queue_spot(queue.size())
+	layout["sorted"].add_child(c)
+	customers.append(c)
+	c.tree_exited.connect(func(): customers.erase(c))
+	plan["in_line"] = true
+	c.plan = plan
+	queue.append(c)
+	_reflow_queue()
+
+
+## Empties the floor: no customers in the shop or due today.
+func _clear_floor() -> void:
+	for c in customers.duplicate():
+		c.queue_free()
+	customers.clear()
+	queue.clear()
+	spawn_minutes.clear()
+	regular_spawns.clear()
+
+
+## Lets days pass with the shop closed: the market, regulars and month-end
+## nationals move on, rent and wages are paid, no events run.
+func _debug_skip_days(days: int) -> void:
+	_clear_floor()
+	menu.hide()
+	info_panel.hide()
+	_mode = ""
+	var st: ShopState = Game.state
+	for i in days:
+		st.event_tonight = {}
+		st.market.nightly(Game.rng, [])
+		if Events.is_month_end(st):
+			Events.nationals(st, Packs, Game.rng)
+		st.close_day()
+	Game.save_game()
+	_start_day()
+
+
+## What a bug report should know about the shop.
+func report_context() -> Dictionary:
+	var ctx := {"phase": Phase.keys()[phase], "mode": _mode, "clock": "%02d:%02d" % [int(minute) / 60, int(minute) % 60],
+		"customers": customers.size(), "in_line": queue.size(), "speed": _dev_speed, "hint": hint.text}
+	if menu.visible:
+		ctx["menu"] = {"title": menu.title, "items": Array(menu._items), "index": menu.index}
+	if info_panel.visible:
+		ctx["info_panel"] = info_label.text
+	if duel_screen and duel_screen.visible:
+		ctx["duel"] = duel_screen.report_context()
+	return ctx
 
 
 func _dev_flags() -> void:
@@ -976,8 +1168,8 @@ func _show_title() -> void:
 	phase = Phase.TITLE
 	_set_paused(true)
 	Audio.music("music_shop")
-	_title_ids = ["new", "import", "options"]
-	var items := PackedStringArray(["New shop", "Import game data (%d cards)" % _card_data_count(), "Options"])
+	_title_ids = ["new", "import", "help", "options"]
+	var items := PackedStringArray(["New shop", "Import game data (%d cards)" % _card_data_count(), "How to play", "Options"])
 	if FileAccess.file_exists(Game.save_path):
 		_title_ids.insert(0, "continue")
 		items.insert(0, "Continue")
@@ -1092,8 +1284,8 @@ func _menu_options(keep := false) -> void:
 		items.append("Screen  " + ("Fullscreen" if Game.fullscreen else "Window"))
 	_options_ids.append("touch")
 	items.append("Touch buttons  " + {"auto": "Auto", "on": "On", "off": "Off"}[Game.touch_mode])
-	_options_ids.append("done")
-	items.append("Done")
+	_options_ids.append_array(["debug", "report", "done"])
+	items.append_array(["Debug panel (F10)", "Bug report (F9)", "Done"])
 	_open_menu("options", "OPTIONS  (LEFT/RIGHT)", items, keep)
 
 
@@ -1107,6 +1299,12 @@ func _change_option(i: int, delta: int) -> void:
 		"touch":
 			var modes := Game.TOUCH_MODES
 			Game.set_touch_mode(modes[wrapi(modes.find(Game.touch_mode) + delta, 0, modes.size())])
+		"debug":
+			Game.debug_panel.open()
+			return
+		"report":
+			Game.bug_report.open()
+			return
 		"done":
 			_close_options()
 			return
@@ -1746,8 +1944,10 @@ func _on_chosen(i: int) -> void:
 					_open_import_dialog()
 				"options":
 					_menu_options()
+				"help":
+					Game.help_panel.open()
 		"options":
-			if _options_ids[i] in ["screen", "touch", "done"]:
+			if _options_ids[i] in ["screen", "touch", "debug", "report", "done"]:
 				_change_option(i, 1)
 		"pacing":
 			_ctx = i
@@ -1759,6 +1959,7 @@ func _on_chosen(i: int) -> void:
 			menu.hide()
 			_start_day()
 			say("Your first delivery is in the backroom. Stock a shelf!")
+			Game.help_panel.open()
 		"shelf":
 			match i:
 				0: _menu_pick()
@@ -1784,6 +1985,7 @@ func _on_chosen(i: int) -> void:
 				"guide": _menu_guide_sets()
 				"soon": _menu_preorders()
 				"options": _menu_options()
+				"help": Game.help_panel.open()
 				"save": say("Saved." if Game.save_game() else "Save failed!")
 				"off": _close_menu()
 		"order":
@@ -1911,7 +2113,7 @@ func _on_cancelled() -> void:
 
 func _on_adjusted(i: int, delta: int) -> void:
 	if _mode == "options":
-		if _options_ids[i] != "done":
+		if _options_ids[i] in ["music", "sfx", "screen", "touch"]:
 			_change_option(i, delta)
 		return
 	if _mode == "events" and i == 0:
