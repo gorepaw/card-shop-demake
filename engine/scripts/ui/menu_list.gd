@@ -108,18 +108,22 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("ui_up"):
 		index = wrapi(index - 1, 0, _items.size())
 		_refresh()
+		Audio.play("sfx_cursor")
 		moved.emit(index)
 	elif event.is_action_pressed("ui_down"):
 		index = wrapi(index + 1, 0, _items.size())
 		_refresh()
+		Audio.play("sfx_cursor")
 		moved.emit(index)
 	elif event.is_action_pressed("ui_left"):
 		adjusted.emit(index, -1)
 	elif event.is_action_pressed("ui_right"):
 		adjusted.emit(index, 1)
 	elif event.is_action_pressed("gba_a"):
+		Audio.play("sfx_confirm")
 		chosen.emit(index)
 	elif event.is_action_pressed("gba_b"):
+		Audio.play("sfx_cancel")
 		cancelled.emit()
 	else:
 		return

@@ -35,6 +35,8 @@ func _ready() -> void:
 		print("Engine check: %s, %d turns, winner %d%s" % ["ok" if r["ok"] else "FAILED", r["turns"], r["winner"],
 			"" if r["error"] == "" else " (%s)" % r["error"]])
 	_setup_input()
+	if has_user_flag("--mute") or user_value("--auto-days=", "0") != "0":
+		Audio.muted = true
 	if not user_args().is_empty():
 		save_path = DEV_SAVE_PATH
 	if has_user_flag("--new-game"):
@@ -48,11 +50,12 @@ func _ready() -> void:
 
 
 ## Dev hooks, passed after `--` on the Godot command line:
+##   --mute (no music or sound effects; --auto-days mutes too)
 ##   --engine-check (a quick bot duel from engine data; prints the result)
 ##   --screenshot=<png path>  --screenshot-delay=<seconds>  --new-game  --day=<n>
 ##   (shop.gd: --stock-shelves --skip-to-open --terminal --open-pack --fill-case
 ##    --case --buylist --deck --deck-add --renovate --growth --speed=<x>
-##    --rep=<0..100> --locals --events --trade (needs --fill-case)
+##    --rep=<0..100> --locals --events --trade (needs --fill-case) --sound
 ##    --field (board preview) --duel (practice duel; needs --day past the
 ##    first set, uses a generated deck if yours is not legal)
 ##    --auto-days=<n>: play n days unattended, print each summary, quit)

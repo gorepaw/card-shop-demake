@@ -13,6 +13,7 @@ config/icon="res://icon.svg"
 [autoload]
 
 Packs="*res://scripts/packs.gd"
+Audio="*res://scripts/audio.gd"
 Game="*res://scripts/game.gd"
 
 [display]

@@ -19,7 +19,7 @@ const CASE_FRONT := Vector2(240, 158)
 const TERMINAL_ITEMS := [
 	["Order stock", "order"], ["Open a pack", "open"], ["Backroom", "backroom"],
 	["Staff & renovation", "growth"], ["Events", "events"], ["Price guide", "guide"],
-	["Pre-orders", "soon"], ["Save game", "save"], ["Log off", "off"],
+	["Pre-orders", "soon"], ["Sound", "sound"], ["Save game", "save"], ["Log off", "off"],
 ]
 const RARITY_ABBR := {
 	"common": "C", "short_print": "SP", "super_short_print": "SSP", "rare": "R", "super": "SR",
@@ -180,6 +180,8 @@ func _dev_flags() -> void:
 			_open_pack(keys[0])
 	elif Game.has_user_flag("--terminal"):
 		_menu_order()
+	elif Game.has_user_flag("--sound"):
+		_menu_sound()
 
 
 # ------------------------------------------------------------------ UI
@@ -328,6 +330,7 @@ func _describe(st: Dictionary) -> String:
 
 func _start_day() -> void:
 	phase = Phase.DAY
+	Audio.music("music_shop")
 	info_panel.hide()
 	minute = float(START_MIN)
 	spawn_minutes.clear()
@@ -577,6 +580,11 @@ func _finish_day() -> void:
 		lines.append_array(["", "Z: next day (saved)"])
 	info_label.text = "\n".join(lines)
 	info_panel.show()
+	if phase == Phase.GAME_OVER:
+		Audio.stop_music()
+		Audio.jingle("jingle_lose")
+	else:
+		Audio.jingle("jingle_day_end")
 	if _auto_days > 0:
 		print("\n".join(lines))
 		_auto_days -= 1
@@ -605,6 +613,7 @@ func _spawn_customer(regular := "") -> void:
 	var c := Customer.new(Game.rng, int(Regulars.record(Game.state, regular)["variant"]) if regular != "" else -1)
 	c.position = ShopLayout.DOOR_OUT
 	layout["sorted"].add_child(c)
+	Audio.play("sfx_door")
 	customers.append(c)
 	c.tree_exited.connect(func(): customers.erase(c))
 	Game.state.today["visitors"] += 1
@@ -752,11 +761,13 @@ func _serve(by_clerk := false) -> void:
 			say("%s: \"%s\"" % [Regulars.name(Game.state, regular), Regulars.line(Game.state, regular, "happy", Game.rng)])
 	if plan["kind"] == "singles":
 		Game.state.record_single_sale(plan["price"])
+		Audio.play("sfx_cash")
 		_float_text("+" + GameDate.money(plan["price"]), Vector2(318, 112))
 		_leave(c, true)
 		_reflow_queue()
 		return
 	Game.state.record_sale(plan["qty"], plan["price"])
+	Audio.play("sfx_cash")
 	_float_text("+" + GameDate.money(plan["qty"] * plan["price"]), Vector2(318, 112))
 	var uid: String = Inventory.split_sealed(plan["product"])[0]
 	if Game.rng.randf() < OPEN_PACK_CHANCE and Packs.boosters.has(uid) and not Packs.boosters[uid].get("fixed", false):
@@ -934,8 +945,9 @@ func _close_menu() -> void:
 func _show_title() -> void:
 	phase = Phase.TITLE
 	_set_paused(true)
-	_title_ids = ["new", "import"]
-	var items := PackedStringArray(["New shop", "Import game data (%d cards)" % _card_data_count()])
+	Audio.music("music_shop")
+	_title_ids = ["new", "import", "sound"]
+	var items := PackedStringArray(["New shop", "Import game data (%d cards)" % _card_data_count(), "Sound"])
 	if FileAccess.file_exists(Game.save_path):
 		_title_ids.insert(0, "continue")
 		items.insert(0, "Continue")
@@ -1014,6 +1026,20 @@ func _menu_pick() -> void:
 func _menu_terminal(keep := false) -> void:
 	_open_menu("terminal", "TERMINAL  %s" % GameDate.money(Game.state.cash),
 		PackedStringArray(TERMINAL_ITEMS.map(func(t): return t[0])), keep)
+
+
+## Music and effect volumes (Left/Right), from the title or the terminal.
+func _menu_sound(keep := false) -> void:
+	var bar := func(v: int) -> String: return "%-10s %3d%%" % ["|".repeat(v), v * 100 / Audio.STEPS]
+	_open_menu("sound", "SOUND  (LEFT/RIGHT)", PackedStringArray([
+		"Music   " + bar.call(Audio.music_volume), "Effects " + bar.call(Audio.sfx_volume), "Done"]), keep)
+
+
+func _close_sound() -> void:
+	if Game.state == null or phase == Phase.TITLE:
+		_show_title()
+	else:
+		_menu_terminal(true)
 
 
 func _menu_preorders(keep := false) -> void:
@@ -1211,6 +1237,7 @@ func _open_pack(key: String) -> void:
 	var pulls := Game.state.inventory.open_sealed(key, Packs, Game.rng)
 	if pulls.is_empty():
 		return
+	Audio.play("sfx_pack_open")
 	_view(_product_label(key), pulls, func(): _menu_open_pack(true))
 
 
@@ -1512,6 +1539,7 @@ func _start_duel(mine: Dictionary, rival_deck := {}, opponent := {}) -> bool:
 	menu.hide()
 	_mode = "duel"
 	_set_paused(true)
+	Audio.music("music_duel")
 	duel_screen.begin(s)
 	return true
 
@@ -1638,6 +1666,11 @@ func _on_chosen(i: int) -> void:
 					_open_menu("pacing", "HOW SHOULD TIME PASS?", PackedStringArray(PACING_ITEMS))
 				"import":
 					_open_import_dialog()
+				"sound":
+					_menu_sound()
+		"sound":
+			if i == 2:
+				_close_sound()
 		"pacing":
 			_ctx = i
 			_open_menu("difficulty", "DIFFICULTY",
@@ -1672,6 +1705,7 @@ func _on_chosen(i: int) -> void:
 				"events": _menu_events()
 				"guide": _menu_guide_sets()
 				"soon": _menu_preorders()
+				"sound": _menu_sound()
 				"save": say("Saved." if Game.save_game() else "Save failed!")
 				"off": _close_menu()
 		"order":
@@ -1792,11 +1826,20 @@ func _on_cancelled() -> void:
 		"deckcard": _menu_deck(true)
 		"browse": _menu_case(true)
 		"single": _menu_browse(true)
+		"sound": _close_sound()
 		"pacing": _show_title()
 		"difficulty": _open_menu("pacing", "HOW SHOULD TIME PASS?", PackedStringArray(PACING_ITEMS))
 
 
 func _on_adjusted(i: int, delta: int) -> void:
+	if _mode == "sound" and i < 2:
+		if i == 0:
+			Audio.music_volume += delta
+		else:
+			Audio.sfx_volume += delta
+			Audio.play("sfx_cursor")
+		_menu_sound(true)
+		return
 	if _mode == "events" and i == 0:
 		var st: ShopState = Game.state
 		st.event_fee = clampi(st.event_fee + delta * Events.FEE_STEP, 0, Events.FEE_MAX)

@@ -76,6 +76,8 @@ func _advance() -> void:
 	while true:
 		var r := session.step()
 		var lines := session.take_events()
+		for s in session.take_sounds():
+			Audio.play(s)
 		var keys := {}
 		for loc in session.take_marks():
 			keys[_key(loc)] = loc.get("mark", "use")
@@ -350,6 +352,7 @@ func _end() -> void:
 	_over = true
 	field.set_process_unhandled_input(false)
 	var text: String = ["You win the duel!", "You lost the duel.", "The duel is a draw."][clampi(session.winner, 0, 2)]
+	Audio.jingle("jingle_win" if session.winner == 0 else "jingle_lose", "music_shop")
 	status = text
 	_open(text, [{"label": "Leave the table"}], "end")
 

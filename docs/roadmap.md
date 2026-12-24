@@ -141,4 +141,10 @@ Done so far:
   build runs real duels (Emscripten 6.0.12, wasm exceptions, Godot's
   extension-capable template); `--engine-check` proves a build plays a
   duel, and web builds take dev flags from the URL query.
+- Audio: an original chiptune set from tools/art/gen_audio.py (shop and
+  duel loops, win/lose/day-end jingles, menu, register, door, pack, card
+  and duel effects; 8-bit 22 kHz WAVs with loop points). The `Audio`
+  autoload plays it; same-named files in packs/local/audio/ override it.
+  Music and effect volumes in a Sound menu (title and terminal), saved to
+  user://settings.cfg. `--mute` silences dev runs; `--auto-days` mutes.
 - Export pipeline: bundle packs/default next to the executable

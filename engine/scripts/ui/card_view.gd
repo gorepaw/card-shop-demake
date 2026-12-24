@@ -99,9 +99,13 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("ui_left"):
 		_index = wrapi(_index - 1, 0, _pulls.size())
 		_refresh()
+		if _pulls.size() > 1:
+			Audio.play("sfx_card_flip")
 	elif event.is_action_pressed("ui_right"):
 		_index = wrapi(_index + 1, 0, _pulls.size())
 		_refresh()
+		if _pulls.size() > 1:
+			Audio.play("sfx_card_flip")
 	elif event.is_action_pressed("gba_a") or event.is_action_pressed("gba_b"):
 		hide()
 		closed.emit()

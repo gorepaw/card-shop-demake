@@ -27,6 +27,7 @@ var phase := "draw"
 var active := 0
 var events: Array[String] = []      # new lines since take_events()
 var last_hint := 0                  # description of the latest "select ..." hint
+var sounds: Array[String] = []     # sound names since take_sounds()
 var marks: Array[Dictionary] = []   # locs summoned, activated or attacking since take_marks()
 
 var _ai_prompt: Dictionary = {}
@@ -128,6 +129,12 @@ func take_marks() -> Array[Dictionary]:
 func take_events() -> Array[String]:
 	var out := events.duplicate()
 	events.clear()
+	return out
+
+
+func take_sounds() -> Array[String]:
+	var out := sounds.duplicate()
+	sounds.clear()
 	return out
 
 
@@ -239,15 +246,19 @@ func _note(m: Dictionary) -> void:
 				Ocg.MSG_FLIPSUMMONING: "flip summons"}[int(m["type"])]
 			events.append("%s %s %s." % [_who(int(m["card"]["controller"])), how, card_name(int(m["code"]))])
 			marks.append(_mark(m["card"], "use"))
+			sounds.append("sfx_summon")
 		Ocg.MSG_SET:
 			events.append("%s sets a card." % _who(int(m["card"]["controller"])))
+			sounds.append("sfx_card_flip")
 		Ocg.MSG_CHAINING:
 			events.append("%s activates %s." % [_who(int(m["card"]["controller"])), card_name(int(m["code"]))])
 			marks.append(_mark(m["card"], "use"))
+			sounds.append("sfx_activate")
 		Ocg.MSG_ATTACK:
 			var a: Dictionary = m["attacker"]
 			var who := _who(int(a["controller"]))
 			marks.append(_mark(a, "attack"))
+			sounds.append("sfx_attack")
 			if m.get("target") != null:
 				marks.append(_mark(m["target"], "target"))
 			if m.get("target") == null:
@@ -255,8 +266,10 @@ func _note(m: Dictionary) -> void:
 			else:
 				events.append("%s attacks." % who)
 		Ocg.MSG_DAMAGE:
+			sounds.append("sfx_damage")
 			events.append("%s %d damage." % ["You take" if int(m["player"]) == HUMAN else _who(int(m["player"])) + " takes",
 				int(m["amount"])])
 		Ocg.MSG_RECOVER:
+			sounds.append("sfx_recover")
 			events.append("%s %d LP." % ["You gain" if int(m["player"]) == HUMAN else _who(int(m["player"])) + " gains",
 				int(m["amount"])])
