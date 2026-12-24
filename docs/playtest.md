@@ -18,11 +18,12 @@
 ## Keys
 | Key | Does |
 |---|---|
-| Arrows | move, pick in menus |
-| Z / X | A / B: use, confirm / back |
-| Enter | Start: duel phase menu |
-| S (hold) | fast time |
-| A (hold) | bigger price steps |
+| WASD / arrows | move, pick in menus |
+| Space / Enter (or Z) | A: use, talk, confirm |
+| Shift / Esc (or X) | B: back, cancel |
+| Tab | Start: duel phase menu |
+| E (hold) | R: fast time |
+| Q (hold) | L: bigger price steps |
 | **F9** | bug report |
 | **F10** | debug panel |
 

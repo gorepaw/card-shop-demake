@@ -8,14 +8,14 @@ signal closed
 
 const PAGES := [
 	["CONTROLS", [
-		"Arrows      move, pick in menus",
-		"Z  (A)      use, talk, confirm",
-		"X  (B)      back, cancel",
-		"Enter (START)  duel phase menu",
-		"S  (R)      hold to speed time up",
-		"A  (L)      hold for bigger price steps",
-		"F9          bug report    F10  debug panel",
-		"Touchscreens get on-screen buttons (Options).",
+		"WASD / arrows    move, pick in menus",
+		"Space / Enter    use, talk, confirm   (A)",
+		"Shift / Esc      back, cancel         (B)",
+		"Tab              duel phase menu      (START)",
+		"E (hold)         speed time up        (R)",
+		"Q (hold)         bigger price steps   (L)",
+		"F9  bug report        F10  debug panel",
+		"Z/X work as A/B too; gamepads and touch work.",
 	]],
 	["A DAY IN THE SHOP", [
 		"Before 9:00, stock the shelves from the backroom",
@@ -39,11 +39,11 @@ const PAGES := [
 	]],
 	["DUELS", [
 		"Build a deck at the play table from your cards.",
-		"Talk to a customer (Z) to challenge them;",
+		"Talk to a customer (Space) to challenge them;",
 		"each side antes a random card from their deck.",
 		"Play in your own locals at closing time.",
-		"In a duel: Z on a card lists what it can do,",
-		"Enter or X opens the phase menu.",
+		"In a duel: Space on a card lists what it can do,",
+		"Shift or Tab opens the phase menu.",
 		"What wins locals becomes the local meta",
 		"and pushes those cards' prices up.",
 	]],
@@ -106,7 +106,7 @@ func close() -> void:
 
 func _refresh() -> void:
 	var p: Array = PAGES[_page]
-	var text := "%s   (%d/%d)\n\n%s\n\n< >  page     Z/X  close" % [p[0], _page + 1, PAGES.size(), "\n".join(p[1])]
+	var text := "%s   (%d/%d)\n\n%s\n\n< >  page     Z:  close" % [p[0], _page + 1, PAGES.size(), "\n".join(p[1])]
 	_label.text = Game.keys(text)
 
 

@@ -491,8 +491,7 @@ func _update_hud() -> void:
 
 func _update_hint(delta: float) -> void:
 	_set_hint(delta)
-	if Game.touch:
-		hint.text = Game.keys(hint.text)
+	hint.text = Game.keys(hint.text)
 
 
 func _set_hint(delta: float) -> void:
@@ -517,7 +516,7 @@ func _set_hint(delta: float) -> void:
 	elif not st.is_empty():
 		hint.text = _describe(st)
 	elif minute < OPEN_MIN:
-		hint.text = "Opening at 9:00. Stock the shelves!  Z: use  X: back  S: fast"
+		hint.text = "Opens 9:00. Stock shelves!  Z: use  X: back  S: fast"
 	elif minute >= CLOSE_MIN:
 		hint.text = "Closed. Waiting for the last customers..."
 	else:

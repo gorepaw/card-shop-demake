@@ -93,6 +93,9 @@ func _input(event: InputEvent) -> void:
 	if event.keycode == KEY_ESCAPE:
 		close()
 		get_viewport().set_input_as_handled()
+	elif event.keycode in [KEY_SHIFT, KEY_TAB, KEY_CTRL, KEY_ALT]:
+		# bare modifiers reach the game's menus behind the box (Shift is B)
+		get_viewport().set_input_as_handled()
 	elif event.keycode in [KEY_ENTER, KEY_KP_ENTER] and event.ctrl_pressed:
 		_send()
 		get_viewport().set_input_as_handled()

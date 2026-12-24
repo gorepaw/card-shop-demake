@@ -262,30 +262,43 @@ func report_context() -> Dictionary:
 
 
 ## Hint text names keyboard keys; with the touch pad, name its buttons.
+## Hint strings are written with "Z:" (A), "X:" (B), "X/Enter:" (B or
+## Start) and "S: fast" (R); this names the keys the player actually has.
 func keys(text: String) -> String:
-	if not touch:
-		return text
-	return text.replace("X/Enter:", "B/START:").replace("Z:", "A:").replace("X:", "B:").replace("S: fast", "R: fast")
+	if touch:
+		return text.replace("X/Enter:", "B/START:").replace("Z:", "A:").replace("X:", "B:").replace("S: fast", "R: fast")
+	return text.replace("X/Enter:", "Shift/Tab:").replace("Z:", "Space:").replace("X:", "Shift:").replace("S: fast", "E: fast")
+
+
+## Keyboard: WASD or arrows move; Space/Enter (or Z) is A; Shift, Esc (or X)
+## is B; Tab is Start; Backspace is Select; Q/E are L/R. Gamepads map
+## their face buttons, Start/Back and shoulders the same way.
+const BINDS := {
+	"gba_a": [KEY_SPACE, KEY_ENTER, KEY_KP_ENTER, KEY_Z, KEY_J, JOY_BUTTON_A],
+	"gba_b": [KEY_SHIFT, KEY_ESCAPE, KEY_X, KEY_K, JOY_BUTTON_B],
+	"gba_start": [KEY_TAB, JOY_BUTTON_START],
+	"gba_select": [KEY_BACKSPACE, JOY_BUTTON_BACK],
+	"gba_l": [KEY_Q, JOY_BUTTON_LEFT_SHOULDER],
+	"gba_r": [KEY_E, JOY_BUTTON_RIGHT_SHOULDER],
+	"debug_report": [KEY_F9],
+	"debug_panel": [KEY_F10],
+}
+const MOVE_KEYS := {"ui_up": KEY_W, "ui_left": KEY_A, "ui_down": KEY_S, "ui_right": KEY_D}
 
 
 func _setup_input() -> void:
-	var binds := {
-		"gba_a": [KEY_Z, KEY_J, JOY_BUTTON_A],
-		"gba_b": [KEY_X, KEY_K, JOY_BUTTON_B],
-		"gba_start": [KEY_ENTER, JOY_BUTTON_START],
-		"gba_select": [KEY_BACKSPACE, JOY_BUTTON_BACK],
-		"gba_l": [KEY_A, JOY_BUTTON_LEFT_SHOULDER],
-		"gba_r": [KEY_S, JOY_BUTTON_RIGHT_SHOULDER],
-		"debug_report": [KEY_F9],
-		"debug_panel": [KEY_F10],
-	}
-	for action in binds:
+	for action in MOVE_KEYS:  # the built-in ui_* actions keep their arrows
+		var ev := InputEventKey.new()
+		ev.physical_keycode = MOVE_KEYS[action]
+		if not InputMap.action_has_event(action, ev):
+			InputMap.action_add_event(action, ev)
+	for action in BINDS:
 		if InputMap.has_action(action):
 			continue
 		InputMap.add_action(action)
-		for code in binds[action]:
+		for code in BINDS[action]:
 			var ev: InputEvent
-			if code > 32:  # joypad button indices are small; keycodes are not
+			if code >= KEY_SPACE:  # joypad button indices are below 32; keycodes are not
 				ev = InputEventKey.new()
 				ev.physical_keycode = code
 			else:
