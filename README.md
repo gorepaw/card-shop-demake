@@ -60,12 +60,18 @@ fast forward, hold A while changing prices for bigger steps. Gamepads work too.
   Opponents play by tier, from kids who misplay to sharp competitors.
 - With an imported dump, the duel screen uses that game's field, card
   frames, cursor and icons.
+- Original chiptune music and sound effects, with volumes, fullscreen and
+  touch controls in Options.
+- Builds for Windows, Linux, web and Android (touchscreens get on-screen
+  GBA buttons). See `native/README.md`.
 
 ### Using your own game data (optional)
 
 In game: on the title screen choose **Import game data** and pick a dump you
 own (or drop the file on the window). It's read on your machine and the
-result is stored in the game's user folder; nothing is uploaded.
+result is stored in the game's user folder; nothing is uploaded. This works
+the same in the web build (the file stays in your browser) and on Android
+(the system file picker).
 
 From a checkout, the Python tool does the same into `packs/local/`:
 

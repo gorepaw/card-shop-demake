@@ -50,6 +50,17 @@ the C++ exception runtime. Check a build with the `--engine-check` dev flag
 (on web, dev flags go in the URL query: `index.html?--engine-check`): it
 plays a quick bot duel from engine data and logs the result to the console.
 
+### Linux
+
+Build on Linux (or WSL) with g++ and SCons:
+`scons platform=linux arch=x86_64 target=template_release` (and
+`template_debug`), then export the "Linux" preset. From WSL, build in a copy
+on the Linux filesystem rather than under `/mnt/c`: the long Windows paths
+overflow the shell's argument limit when godot-cpp is archived, and the
+build is much faster there. Copy `engine/bin/libocgcore.linux.*.so` back.
+`./card-shop-demake.x86_64 --headless -- --engine-check` prints the duel
+check and exits with its result.
+
 ### Android
 
 Needs the Android SDK with NDK **28.1.13356709** (godot-cpp's default;

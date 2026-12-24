@@ -51,6 +51,8 @@ func _ready() -> void:
 		var r := EngineCheck.run(EngineData.new(get_node("/root/Packs")), 7)
 		print("Engine check: %s, %d turns, winner %d%s" % ["ok" if r["ok"] else "FAILED", r["turns"], r["winner"],
 			"" if r["error"] == "" else " (%s)" % r["error"]])
+		if DisplayServer.get_name() == "headless":
+			get_tree().quit.call_deferred(0 if r["ok"] else 1)
 	_setup_input()
 	bug_report = BugReport.new()
 	add_child(bug_report)
@@ -78,7 +80,8 @@ func _ready() -> void:
 ## Dev hooks, passed after `--` on the Godot command line:
 ##   --touch (on-screen buttons, mouse as a finger)
 ##   --mute (no music or sound effects; --auto-days mutes too)
-##   --engine-check (a quick bot duel from engine data; prints the result)
+##   --engine-check (a quick bot duel from engine data; prints the result,
+##    and quits when headless: exit code 1 if it failed)
 ##   --screenshot=<png path>  --screenshot-delay=<seconds>  --new-game  --day=<n>
 ##   (shop.gd: --stock-shelves --skip-to-open --terminal --open-pack --fill-case
 ##    --case --buylist --deck --deck-add --renovate --growth --speed=<x>

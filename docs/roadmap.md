@@ -143,6 +143,13 @@ Done so far:
   build runs real duels (Emscripten 6.0.12, wasm exceptions, Godot's
   extension-capable template); `--engine-check` proves a build plays a
   duel, and web builds take dev flags from the URL query.
+- Linux build: x86_64 export with the duel engine (built in WSL); the
+  export's headless `--engine-check` passes.
+- Playtest tools: F9 bug reports (screenshot, save, where you were, recent
+  errors, into user://bug_reports; tools/dev/reports.py reads them), F10
+  debug panel (cash, reputation, speed, skip days, spawn customers, free
+  stock, practice/win/lose duels, save slots, error log), How to play,
+  build stamp in exports. Demo: docs/playtest.md.
 - Android build: arm64 APK with the duel engine (NDK 28.1), landscape,
   immersive. Touchscreens get on-screen GBA buttons (d-pad, A/B, L/R,
   Start/Select; multi-touch, slide between directions) and hints name
